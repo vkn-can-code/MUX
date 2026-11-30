@@ -4,6 +4,14 @@ on:
   push:
     tags:
       - v*.*.*
+  # Manual run, e.g. to rebuild one platform for an existing release version.
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which platform to build
+        type: choice
+        options: [all, macos, windows]
+        default: all
 
 jobs:
   release:
@@ -14,8 +22,9 @@ jobs:
 
     strategy:
       matrix:
-        # MUX ships for Windows and macOS.
-        os: [macos-latest, windows-latest]
+        # MUX ships for Windows and macOS. macos-14 (Apple silicon) instead of
+        # macos-latest: the latest pool often has no free runners.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.platform == 'macos' && '["macos-14"]' || github.event_name == 'workflow_dispatch' && inputs.platform == 'windows' && '["windows-latest"]' || '["macos-14", "windows-latest"]') }}
 
     steps:
       - name: Check out Git repository
