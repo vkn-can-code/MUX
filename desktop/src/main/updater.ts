@@ -1,0 +1,343 @@
+import { BrowserWindow, app, autoUpdater, shell } from "electron";
+import { execFile, spawn } from "node:child_process";
+import { createWriteStream } from "node:fs";
+import { access, constants, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { promisify } from "node:util";
+import { coerce, gt, valid } from "semver";
+
+import { getElectronUserAgent } from "@/main/electron-user-agent";
+import type { UpdaterState } from "@/shared/app-update-types";
+
+/**
+ * In-app updates from GitHub Releases.
+ *
+ * - Checks the latest (non-prerelease) GitHub release every 6 hours.
+ * - Windows: Squirrel.Windows (Electron's autoUpdater) pointed at the release's
+ *   RELEASES/.nupkg files. Works unsigned.
+ * - macOS: Electron's autoUpdater requires a signed app, which Openanime isn't, so
+ *   we download the release .zip, unpack it with ditto, and after quitting a small
+ *   script swaps the new bundle in (with rollback) and relaunches. Files downloaded
+ *   by the app carry no quarantine flag, so Gatekeeper doesn't block the new build.
+ * - Linux / unsupported cases: fall back to opening the release page.
+ */
+
+const GITHUB_REPO = "vkn-can-code/MUX";
+const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const FIRST_CHECK_DELAY_MS = 30 * 1000;
+export const UPDATER_STATE_EVENT = "updater:state";
+
+const execFileAsync = promisify(execFile);
+
+interface ReleaseAsset {
+  name: string;
+  browser_download_url: string;
+  size: number;
+}
+
+interface LatestRelease {
+  version: string;
+  tag: string;
+  url: string;
+  notes: string;
+  publishedAt: string | null;
+  assets: ReleaseAsset[];
+}
+
+let state: UpdaterState = { status: "idle", currentVersion: app.getVersion() };
+let latest: LatestRelease | null = null;
+/** macOS: path of the unpacked, verified new .app waiting to be swapped in. */
+let stagedAppPath: string | null = null;
+let timer: ReturnType<typeof setInterval> | null = null;
+let firstTimer: ReturnType<typeof setTimeout> | null = null;
+let windowsListenersAdded = false;
+
+function setState(next: Partial<UpdaterState> & { status: UpdaterState["status"] }): void {
+  state = { currentVersion: app.getVersion(), ...next } as UpdaterState;
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(UPDATER_STATE_EVENT, state);
+  }
+}
+
+export function getUpdaterState(): UpdaterState {
+  return state;
+}
+
+/** Plain-text summary of the release notes (GitHub bodies are markdown). */
+function summarizeNotes(body: string): string {
+  return body
+    .replace(/\r/g, "")
+    .replace(/^#+\s*/gm, "")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .trim()
+    .slice(0, 600);
+}
+
+async function fetchLatestRelease(): Promise<LatestRelease> {
+  const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+    headers: { "User-Agent": getElectronUserAgent(), Accept: "application/vnd.github+json" },
+  });
+  if (!res.ok) throw new Error(`GitHub returned ${res.status}`);
+  const data = (await res.json()) as {
+    tag_name?: string;
+    html_url?: string;
+    body?: string | null;
+    published_at?: string | null;
+    assets?: ReleaseAsset[];
+  };
+  const tag = data.tag_name?.trim() ?? "";
+  const version = tag.replace(/^v/i, "");
+  if (!version) throw new Error("Latest release has no version tag");
+  return {
+    version,
+    tag,
+    url: data.html_url ?? `https://github.com/${GITHUB_REPO}/releases/latest`,
+    notes: summarizeNotes(data.body ?? ""),
+    publishedAt: data.published_at ?? null,
+    assets: Array.isArray(data.assets) ? data.assets : [],
+  };
+}
+
+function isNewer(candidate: string, current: string): boolean {
+  const a = valid(coerce(candidate));
+  const b = valid(coerce(current));
+  return a !== null && b !== null && gt(a, b);
+}
+
+/** Why in-app install isn't possible here, or null when it is. */
+async function installBlocker(): Promise<string | null> {
+  if (!app.isPackaged) return "Updates install only in the installed app, not in development.";
+  if (process.platform === "linux") return "Install the update from the release page on Linux.";
+  if (process.platform === "darwin") {
+    const bundle = currentAppBundle();
+    if (!bundle) return "Couldn't find the app bundle to update.";
+    // macOS runs quarantined apps from a random read-only copy ("App Translocation").
+    if (bundle.includes("/AppTranslocation/")) {
+      return "Move MUX to your Applications folder, then reopen it to enable updates.";
+    }
+    try {
+      await access(path.dirname(bundle), constants.W_OK);
+    } catch {
+      return `MUX can't write to ${path.dirname(bundle)}. Install the update from the release page.`;
+    }
+    if (!macAsset()) return "This release has no download for this Mac.";
+  }
+  return null;
+}
+
+function currentAppBundle(): string | null {
+  // .../Openanime.app/Contents/MacOS/Openanime -> .../Openanime.app
+  const bundle = path.resolve(app.getPath("exe"), "..", "..", "..");
+  return bundle.endsWith(".app") ? bundle : null;
+}
+
+function macAsset(): ReleaseAsset | null {
+  const arch = process.arch === "arm64" ? "arm64" : "x64";
+  return (
+    latest?.assets.find((a) => a.name.endsWith(".zip") && a.name.includes(`darwin-${arch}`)) ?? null
+  );
+}
+
+export async function checkForUpdates(): Promise<UpdaterState> {
+  if (state.status === "downloading" || state.status === "ready") return state;
+  setState({ status: "checking" });
+  try {
+    latest = await fetchLatestRelease();
+  } catch (err) {
+    setState({ status: "error", message: err instanceof Error ? err.message : String(err) });
+    return state;
+  }
+  if (!isNewer(latest.version, app.getVersion())) {
+    setState({ status: "up-to-date", checkedAt: Date.now() });
+    return state;
+  }
+  const blocker = await installBlocker();
+  setState({
+    status: "available",
+    version: latest.version,
+    notes: latest.notes,
+    releaseUrl: latest.url,
+    canInstall: blocker === null,
+    reason: blocker ?? undefined,
+    sizeMb:
+      process.platform === "darwin" && macAsset()
+        ? Math.round((macAsset()?.size ?? 0) / 1_000_000)
+        : undefined,
+  });
+  return state;
+}
+
+// ---------------- download ----------------
+
+async function downloadMac(release: LatestRelease): Promise<void> {
+  const asset = macAsset();
+  if (!asset) throw new Error("No macOS download in this release.");
+  const dir = path.join(app.getPath("temp"), "openanime-update", release.version);
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+  const zipPath = path.join(dir, asset.name);
+
+  const res = await fetch(asset.browser_download_url, {
+    headers: { "User-Agent": getElectronUserAgent() },
+  });
+  if (!res.ok || !res.body) throw new Error(`Download failed (${res.status})`);
+  const total = Number(res.headers.get("content-length")) || asset.size || 0;
+  let received = 0;
+  let lastSent = 0;
+  const body = Readable.fromWeb(res.body as import("node:stream/web").ReadableStream);
+  body.on("data", (chunk: Buffer) => {
+    received += chunk.length;
+    const now = Date.now();
+    // Throttle progress events to ~4/s.
+    if (now - lastSent > 250) {
+      lastSent = now;
+      setState({
+        status: "downloading",
+        version: release.version,
+        percent: total ? Math.min(99, Math.round((received / total) * 100)) : null,
+      });
+    }
+  });
+  await pipeline(body, createWriteStream(zipPath));
+  if (total && (await stat(zipPath)).size !== total) throw new Error("Download was incomplete.");
+
+  setState({ status: "downloading", version: release.version, percent: 100, phase: "Preparing" });
+  const extractDir = path.join(dir, "app");
+  await mkdir(extractDir, { recursive: true });
+  // ditto is the macOS tool for app bundles: keeps symlinks, permissions, and signatures.
+  await execFileAsync("/usr/bin/ditto", ["-x", "-k", zipPath, extractDir]);
+  // The release may use a different bundle name than the installed app (e.g. after
+  // the Openanime -> MUX rename), so take whichever .app the archive contains.
+  const bundleName = (await readdir(extractDir)).find((name) => name.endsWith(".app"));
+  if (!bundleName) throw new Error("The download doesn't contain an app.");
+  const newApp = path.join(extractDir, bundleName);
+  await access(path.join(newApp, "Contents", "MacOS"), constants.R_OK);
+
+  // Make sure the archive really is the version we expect before installing it.
+  const { stdout } = await execFileAsync("/usr/bin/plutil", [
+    "-extract",
+    "CFBundleShortVersionString",
+    "raw",
+    path.join(newApp, "Contents", "Info.plist"),
+  ]);
+  if (stdout.trim().replace(/^v/i, "") !== release.version) {
+    throw new Error(`Downloaded app is version ${stdout.trim()}, expected ${release.version}.`);
+  }
+  try {
+    await execFileAsync("/usr/bin/xattr", ["-dr", "com.apple.quarantine", newApp]);
+  } catch {
+    // No quarantine attribute to remove: nothing to do.
+  }
+  stagedAppPath = newApp;
+  await rm(zipPath, { force: true });
+}
+
+function downloadWindows(release: LatestRelease): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (!windowsListenersAdded) {
+      windowsListenersAdded = true;
+      autoUpdater.on("update-downloaded", () => {
+        setState({ status: "ready", version: latest?.version ?? release.version });
+      });
+      autoUpdater.on("error", (err) => {
+        setState({ status: "error", message: err.message });
+      });
+    }
+    autoUpdater.once("update-downloaded", () => resolve());
+    autoUpdater.once("error", (err) => reject(err));
+    autoUpdater.once("update-not-available", () =>
+      reject(new Error("The update files aren't in the release yet."))
+    );
+    // Squirrel reads RELEASES and the .nupkg straight from the GitHub release.
+    autoUpdater.setFeedURL({
+      url: `https://github.com/${GITHUB_REPO}/releases/download/${release.tag}`,
+    });
+    autoUpdater.checkForUpdates();
+  });
+}
+
+export async function downloadUpdate(): Promise<UpdaterState> {
+  if (!latest || state.status !== "available") return state;
+  const blocker = await installBlocker();
+  if (blocker) {
+    void shell.openExternal(latest.url);
+    return state;
+  }
+  const release = latest;
+  setState({ status: "downloading", version: release.version, percent: 0 });
+  try {
+    if (process.platform === "darwin") await downloadMac(release);
+    else if (process.platform === "win32") await downloadWindows(release);
+    setState({ status: "ready", version: release.version });
+  } catch (err) {
+    setState({
+      status: "error",
+      message: err instanceof Error ? err.message : String(err),
+      releaseUrl: release.url,
+    });
+  }
+  return state;
+}
+
+// ---------------- install ----------------
+
+/** Bash script that waits for us to exit, swaps bundles (with rollback), relaunches. */
+// TARGET = installed bundle, NEW = staged bundle, DEST = where the new one goes
+// (same folder, the new bundle's name). On any failure the old app is restored.
+const MAC_SWAP_SCRIPT = `#!/bin/bash
+PID="$1"; TARGET="$2"; NEW="$3"; DEST="$4"
+for _ in $(seq 1 100); do kill -0 "$PID" 2>/dev/null || break; sleep 0.2; done
+BACKUP="$TARGET.previous"
+rm -rf "$BACKUP"
+if mv "$TARGET" "$BACKUP" && /usr/bin/ditto "$NEW" "$DEST"; then
+  rm -rf "$BACKUP"
+  OPEN="$DEST"
+else
+  [ "$DEST" != "$TARGET" ] && rm -rf "$DEST"
+  rm -rf "$TARGET"; mv "$BACKUP" "$TARGET"
+  OPEN="$TARGET"
+fi
+/usr/bin/xattr -dr com.apple.quarantine "$OPEN" 2>/dev/null
+/usr/bin/open "$OPEN"
+`;
+
+export async function installUpdate(): Promise<void> {
+  if (state.status !== "ready") return;
+  if (process.platform === "win32") {
+    autoUpdater.quitAndInstall();
+    return;
+  }
+  if (process.platform === "darwin") {
+    const target = currentAppBundle();
+    if (!target || !stagedAppPath) return;
+    const scriptPath = path.join(app.getPath("temp"), "openanime-update", "install.sh");
+    await writeFile(scriptPath, MAC_SWAP_SCRIPT, { mode: 0o755 });
+    const dest = path.join(path.dirname(target), path.basename(stagedAppPath));
+    const child = spawn(
+      "/bin/bash",
+      [scriptPath, String(process.pid), target, stagedAppPath, dest],
+      {
+        detached: true,
+        stdio: "ignore",
+      }
+    );
+    child.unref();
+    app.quit();
+  }
+}
+
+export function startUpdater(): void {
+  if (timer) return;
+  firstTimer = setTimeout(() => void checkForUpdates(), FIRST_CHECK_DELAY_MS);
+  timer = setInterval(() => void checkForUpdates(), CHECK_INTERVAL_MS);
+}
+
+export function stopUpdater(): void {
+  if (firstTimer) clearTimeout(firstTimer);
+  if (timer) clearInterval(timer);
+  firstTimer = null;
+  timer = null;
+}

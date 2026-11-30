@@ -1,0 +1,821 @@
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  FastForward,
+  Loader2,
+  RefreshCw,
+  SkipForward,
+} from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+
+import { usePlayerPreferences } from "@/renderer/lib/player-preferences";
+import { cn } from "@/renderer/lib/utils";
+import type { SkipTimeSegment } from "@/shared/skip-times-types";
+
+import { VideoJsReactPlayer, type PlayerSubtitleTrack } from "./videojs-react-player";
+import { Button } from "../ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
+
+const watchSelectTriggerClass =
+  "h-8 w-[160px] border-white/25 bg-white/[0.12] text-white shadow-sm backdrop-blur-xl ring-offset-0 ring-offset-transparent placeholder:text-white/55 focus:ring-2 focus:ring-white/30 focus:ring-offset-0 hover:bg-white/[0.18] [&>svg]:text-white/75";
+
+const watchSelectContentClass =
+  "z-[120] max-h-[min(24rem,70vh)] rounded-xl border border-white/20 bg-black/50 p-1 text-white shadow-2xl shadow-black/50 backdrop-blur-2xl";
+
+const watchSelectItemClass =
+  "rounded-lg py-2 pl-8 pr-2 text-white/95 cursor-pointer focus:bg-white/[0.14] focus:text-white data-[highlighted]:bg-white/[0.14] data-[highlighted]:text-white data-[state=checked]:bg-white/[0.08]";
+
+const SUBTITLES_OFF_VALUE = "__off__";
+
+const AUTO_NEXT_COUNTDOWN_SEC = 5;
+/** How long the "Intro skipped" notice stays up. */
+const AUTO_SKIP_NOTICE_MS = 4000;
+
+/** Overlays rise in from the bottom right; reduced-motion users get no movement. */
+const overlayEnterClass =
+  "animate-in fade-in-0 slide-in-from-bottom-2 zoom-in-95 duration-200 ease-out motion-reduce:animate-none";
+
+const overlayButtonClass =
+  "h-9 border border-white/25 bg-black/60 px-4 text-white shadow-lg backdrop-blur-xl hover:bg-black/75 hover:text-white gap-2";
+
+const SKIP_LABELS: Record<SkipTimeSegment["kind"], string> = {
+  intro: "Skip intro",
+  outro: "Skip outro",
+  recap: "Skip recap",
+};
+
+const SKIPPED_LABELS: Record<SkipTimeSegment["kind"], string> = {
+  intro: "Intro skipped",
+  outro: "Outro skipped",
+  recap: "Recap skipped",
+};
+
+function isAutoSkipKind(
+  kind: SkipTimeSegment["kind"],
+  prefs: { autoSkipIntro: boolean; autoSkipOutro: boolean }
+): boolean {
+  // Recaps sit at the start of an episode, so they follow the intro setting.
+  return kind === "outro" ? prefs.autoSkipOutro : prefs.autoSkipIntro;
+}
+
+export interface PlayerSourceOption {
+  id: string;
+  label: string;
+}
+
+interface WatchVideoPlayerShellProps {
+  playUrl: string;
+  streamRevision: number;
+  loadingEpisode: boolean;
+  transcodeProgress: {
+    active: boolean;
+    progressPercent: number | null;
+    message: string;
+  } | null;
+  streamError: string | null;
+  playbackError: string | null;
+  displayName: string;
+  isDub: boolean;
+  showLoading: boolean;
+  hasShowDetails: boolean;
+  showError: string | null;
+  currentEpisode: number;
+  videoRef: React.RefObject<HTMLVideoElement>;
+  subtitleTracks?: PlayerSubtitleTrack[];
+  streamQualities?: Array<{ id: string; label: string }>;
+  selectedQuality?: string | null;
+  onBack: () => void;
+  onDownload?: () => void;
+  isDownloading?: boolean;
+  isDownloaded?: boolean;
+  onQualitySelect?: (qualityId: string) => void;
+  /** Intro/outro/recap segments for the current episode. */
+  skipSegments?: SkipTimeSegment[];
+  /** Next episode number in the current mode, or null on the last episode. */
+  nextEpisode?: number | null;
+  onPlayNextEpisode?: () => void;
+  /** Stream sources the user can switch between. */
+  sources?: PlayerSourceOption[];
+  activeSourceId?: string | null;
+  sourceSwitching?: boolean;
+  onSourceSelect?: (sourceId: string) => void;
+  /** Label of the next source to offer when playback fails, e.g. "AllAnime". */
+  nextSourceLabel?: string | null;
+  onTryNextSource?: () => void;
+  onRetryStream: () => void;
+  onLoadedMetadata: React.ReactEventHandler<HTMLVideoElement>;
+  onPause: React.ReactEventHandler<HTMLVideoElement>;
+  onEnded: React.ReactEventHandler<HTMLVideoElement>;
+  onPlaying: React.ReactEventHandler<HTMLVideoElement>;
+  onError: React.ReactEventHandler<HTMLVideoElement>;
+}
+
+export function WatchVideoPlayerShell({
+  playUrl,
+  streamRevision,
+  loadingEpisode,
+  transcodeProgress,
+  streamError,
+  playbackError,
+  displayName,
+  isDub,
+  showLoading,
+  hasShowDetails,
+  showError,
+  currentEpisode,
+  videoRef,
+  subtitleTracks,
+  streamQualities,
+  selectedQuality,
+  onBack,
+  onDownload,
+  isDownloading,
+  isDownloaded,
+  onQualitySelect,
+  skipSegments,
+  nextEpisode,
+  onPlayNextEpisode,
+  sources,
+  activeSourceId,
+  sourceSwitching,
+  onSourceSelect,
+  nextSourceLabel,
+  onTryNextSource,
+  onRetryStream,
+  onLoadedMetadata,
+  onPause,
+  onEnded,
+  onPlaying,
+  onError,
+}: WatchVideoPlayerShellProps) {
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const hideControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [arePlayerControlsVisible, setArePlayerControlsVisible] = useState(true);
+  const [isTopChromeHovered, setIsTopChromeHovered] = useState(false);
+  const [isSubtitleSelectOpen, setIsSubtitleSelectOpen] = useState(false);
+  const [isQualitySelectOpen, setIsQualitySelectOpen] = useState(false);
+  const [activeSubtitleLabel, setActiveSubtitleLabel] = useState<string | null>(null);
+  const [activeSkipSegment, setActiveSkipSegment] = useState<SkipTimeSegment | null>(null);
+  const [isSourceSelectOpen, setIsSourceSelectOpen] = useState(false);
+  const [prefs, updatePrefs] = usePlayerPreferences();
+  const autoNextEnabled = prefs.autoplayNext;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  /** Shown briefly after an automatic skip, with a way to jump back. */
+  const [autoSkipNotice, setAutoSkipNotice] = useState<{
+    kind: SkipTimeSegment["kind"];
+    fromSec: number;
+  } | null>(null);
+  /** Seconds left before auto-playing the next episode, or null when no countdown runs. */
+  const [autoNextSecondsLeft, setAutoNextSecondsLeft] = useState<number | null>(null);
+  const onPlayNextEpisodeRef = useRef(onPlayNextEpisode);
+  onPlayNextEpisodeRef.current = onPlayNextEpisode;
+
+  // Show the skip button while playback is inside a known segment. Listen on the
+  // element directly: wrapping player handlers would remount HlsVideo.
+  useEffect(() => {
+    setActiveSkipSegment(null);
+    setAutoSkipNotice(null);
+    const video = videoRef.current;
+    if (!playUrl || !video || !skipSegments?.length) return;
+
+    // Each segment auto-skips once, so seeking back into it (or "Watch it") is respected.
+    const autoSkipped = new Set<number>();
+
+    const onTimeUpdate = () => {
+      const t = video.currentTime;
+      const autoTarget = skipSegments.find(
+        (s) =>
+          !autoSkipped.has(s.startSec) &&
+          t >= s.startSec &&
+          t < s.endSec - 1 &&
+          isAutoSkipKind(s.kind, prefsRef.current)
+      );
+      if (autoTarget) {
+        autoSkipped.add(autoTarget.startSec);
+        const runsToEnd =
+          Number.isFinite(video.duration) && video.duration - autoTarget.endSec < 3;
+        if (autoTarget.kind === "outro" && runsToEnd && onPlayNextEpisodeRef.current) {
+          // Let the autoplay countdown (or the end screen) take over.
+          video.currentTime = Math.max(0, video.duration - 0.25);
+          return;
+        }
+        video.currentTime = autoTarget.endSec;
+        setAutoSkipNotice({ kind: autoTarget.kind, fromSec: autoTarget.startSec });
+        return;
+      }
+      // Hide the button for the last second so it doesn't flash as the segment ends.
+      const segment =
+        skipSegments.find((s) => t >= s.startSec && t < s.endSec - 1) ?? null;
+      setActiveSkipSegment((current) =>
+        current?.startSec === segment?.startSec && current?.kind === segment?.kind
+          ? current
+          : segment
+      );
+    };
+
+    video.addEventListener("timeupdate", onTimeUpdate);
+    return () => {
+      video.removeEventListener("timeupdate", onTimeUpdate);
+    };
+  }, [playUrl, streamRevision, skipSegments, videoRef]);
+
+  // Start the auto-next countdown when the episode ends.
+  useEffect(() => {
+    setAutoNextSecondsLeft(null);
+    const video = videoRef.current;
+    if (!playUrl || !video || nextEpisode == null || !autoNextEnabled) return;
+
+    const onEnded = () => {
+      setAutoNextSecondsLeft(AUTO_NEXT_COUNTDOWN_SEC);
+    };
+    // Seeking back after the end cancels a pending countdown.
+    const onPlay = () => {
+      setAutoNextSecondsLeft(null);
+    };
+
+    video.addEventListener("ended", onEnded);
+    video.addEventListener("play", onPlay);
+    return () => {
+      video.removeEventListener("ended", onEnded);
+      video.removeEventListener("play", onPlay);
+    };
+  }, [playUrl, streamRevision, nextEpisode, autoNextEnabled, videoRef]);
+
+  useEffect(() => {
+    if (autoNextSecondsLeft == null) return;
+    if (autoNextSecondsLeft <= 0) {
+      setAutoNextSecondsLeft(null);
+      onPlayNextEpisodeRef.current?.();
+      return;
+    }
+    const timer = setTimeout(() => {
+      setAutoNextSecondsLeft((s) => (s == null ? null : s - 1));
+    }, 1000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [autoNextSecondsLeft]);
+
+  const skipActiveSegment = () => {
+    const video = videoRef.current;
+    if (!video || !activeSkipSegment) return;
+    const target = activeSkipSegment.endSec;
+    // An outro that runs to the end is "skip to next episode" when one exists.
+    if (
+      activeSkipSegment.kind === "outro" &&
+      Number.isFinite(video.duration) &&
+      video.duration - target < 3 &&
+      nextEpisode != null &&
+      onPlayNextEpisode
+    ) {
+      onPlayNextEpisode();
+      return;
+    }
+    video.currentTime = Number.isFinite(video.duration)
+      ? Math.min(target, Math.max(0, video.duration - 0.25))
+      : target;
+    setActiveSkipSegment(null);
+  };
+
+  useEffect(() => {
+    if (!autoSkipNotice) return;
+    const timer = setTimeout(() => {
+      setAutoSkipNotice(null);
+    }, AUTO_SKIP_NOTICE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [autoSkipNotice]);
+
+  const undoAutoSkip = () => {
+    const video = videoRef.current;
+    if (video && autoSkipNotice) video.currentTime = autoSkipNotice.fromSec;
+    setAutoSkipNotice(null);
+  };
+
+  const toggleAutoNext = () => {
+    updatePrefs({ autoplayNext: !prefs.autoplayNext });
+  };
+
+  const autoSkipOn = prefs.autoSkipIntro && prefs.autoSkipOutro;
+  const toggleAutoSkip = () => {
+    const next = !autoSkipOn;
+    updatePrefs({ autoSkipIntro: next, autoSkipOutro: next });
+  };
+
+  useEffect(() => {
+    // Keep subtitles off until the user picks one (or playback starts and we
+    // optionally enable the default). Auto-enabling at attach time races the
+    // subtitle CDN warm against the first video segments.
+    if (!subtitleTracks?.length) {
+      setActiveSubtitleLabel(null);
+      return;
+    }
+    setActiveSubtitleLabel(null);
+  }, [subtitleTracks, streamRevision]);
+
+  // Enable default subtitles after playback starts — do not wrap onPlaying
+  // (unstable inline handlers remount HlsVideo and flicker on cursor move).
+  useEffect(() => {
+    if (!playUrl || !subtitleTracks?.length) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    const onPlaying = () => {
+      setActiveSubtitleLabel((current) => {
+        if (current != null) return current;
+        return (
+          subtitleTracks.find((track) => track.default)?.label ??
+          subtitleTracks[0]?.label ??
+          null
+        );
+      });
+    };
+
+    video.addEventListener("playing", onPlaying);
+    return () => {
+      video.removeEventListener("playing", onPlaying);
+    };
+  }, [playUrl, streamRevision, subtitleTracks, videoRef]);
+
+  const clearHideControlsTimer = () => {
+    if (hideControlsTimerRef.current != null) {
+      clearTimeout(hideControlsTimerRef.current);
+      hideControlsTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (!playUrl || playbackError) {
+      clearHideControlsTimer();
+      setArePlayerControlsVisible(true);
+      return;
+    }
+
+    const root = shellRef.current;
+    if (!root) return;
+
+    const controlsElement = root.querySelector<HTMLElement>(".media-controls");
+    if (!controlsElement) {
+      clearHideControlsTimer();
+      setArePlayerControlsVisible(true);
+      return;
+    }
+
+    const syncControlsVisibility = () => {
+      const visible = controlsElement.hasAttribute("data-visible");
+      if (visible) {
+        clearHideControlsTimer();
+        setArePlayerControlsVisible(true);
+        return;
+      }
+      clearHideControlsTimer();
+      hideControlsTimerRef.current = setTimeout(() => {
+        hideControlsTimerRef.current = null;
+        setArePlayerControlsVisible(false);
+      }, 180);
+    };
+
+    syncControlsVisibility();
+    const observer = new MutationObserver(syncControlsVisibility);
+    observer.observe(controlsElement, {
+      attributes: true,
+      attributeFilter: ["data-visible"],
+    });
+
+    return () => {
+      clearHideControlsTimer();
+      observer.disconnect();
+    };
+  }, [playUrl, playbackError, streamRevision]);
+
+  useEffect(() => {
+    if (!playUrl) return;
+
+    const syncVideoLayout = () => {
+      const videoElement = videoRef.current;
+      if (!videoElement) return;
+      videoElement.style.width = "100%";
+      videoElement.style.height = "100%";
+      videoElement.style.objectFit = "contain";
+    };
+
+    const scheduleSyncVideoLayout = () => {
+      requestAnimationFrame(() => {
+        syncVideoLayout();
+        requestAnimationFrame(syncVideoLayout);
+      });
+    };
+
+    scheduleSyncVideoLayout();
+    window.addEventListener("resize", scheduleSyncVideoLayout);
+    document.addEventListener("fullscreenchange", scheduleSyncVideoLayout);
+
+    return () => {
+      window.removeEventListener("resize", scheduleSyncVideoLayout);
+      document.removeEventListener("fullscreenchange", scheduleSyncVideoLayout);
+    };
+  }, [playUrl, streamRevision, videoRef]);
+
+  const isPlayerUiActive =
+    !playUrl ||
+    Boolean(playbackError) ||
+    arePlayerControlsVisible ||
+    isTopChromeHovered ||
+    isSubtitleSelectOpen ||
+    isQualitySelectOpen ||
+    isSourceSelectOpen;
+
+  return (
+    <div
+      ref={shellRef}
+      className="relative flex flex-1 flex-col min-h-0 h-full w-full bg-black overflow-visible"
+    >
+      <div className="absolute inset-0 z-0 flex items-center justify-center min-h-0">
+        {loadingEpisode && !playUrl ? (
+          <div className="flex flex-col items-center gap-2 text-muted-foreground">
+            <Loader2 className="h-10 w-10 animate-spin" />
+            <span className="text-sm">
+              {transcodeProgress?.active ? transcodeProgress.message : "Loading stream..."}
+            </span>
+            {transcodeProgress?.active ? (
+              <div className="w-[min(26rem,80vw)] pt-1">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-white/20">
+                  <div
+                    className="h-full bg-white/80 transition-[width] duration-300 ease-out"
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(100, transcodeProgress.progressPercent ?? 0)
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <div className="mt-1 text-center text-xs text-white/70">
+                  {transcodeProgress.progressPercent != null
+                    ? `${Math.round(transcodeProgress.progressPercent)}%`
+                    : "Estimating..."}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : streamError && !playUrl ? (
+          <div className="flex flex-col items-center gap-3 text-destructive px-4 text-center">
+            <span className="text-sm">{streamError}</span>
+            <div className="flex gap-2">
+              {nextSourceLabel && onTryNextSource ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={sourceSwitching}
+                  onClick={onTryNextSource}
+                >
+                  Try {nextSourceLabel}
+                </Button>
+              ) : null}
+              <Button type="button" variant="secondary" size="sm" onClick={onRetryStream}>
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Retry
+              </Button>
+            </div>
+          </div>
+        ) : playUrl ? (
+          <div className="relative h-full w-full min-h-0">
+            <VideoJsReactPlayer
+              key={streamRevision}
+              videoRef={videoRef}
+              src={playUrl}
+              subtitleTracks={subtitleTracks}
+              activeSubtitleLabel={activeSubtitleLabel}
+              className="absolute inset-0 h-full w-full object-contain bg-black"
+              onLoadedMetadata={onLoadedMetadata}
+              onPause={onPause}
+              onEnded={onEnded}
+              onPlaying={onPlaying}
+              onError={onError}
+            />
+            {autoSkipNotice && autoNextSecondsLeft == null && !playbackError ? (
+              <div
+                key={`notice-${autoSkipNotice.fromSec}`}
+                role="status"
+                className={cn(
+                  "absolute bottom-20 right-6 z-30 flex items-center gap-3 rounded-full border border-white/20 bg-black/70 py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg backdrop-blur-xl",
+                  overlayEnterClass
+                )}
+              >
+                <FastForward className="h-4 w-4 text-white/70" />
+                <span>{SKIPPED_LABELS[autoSkipNotice.kind]}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={undoAutoSkip}
+                  className="h-7 rounded-full px-3 text-white hover:bg-white/15 hover:text-white"
+                >
+                  Watch it
+                </Button>
+              </div>
+            ) : null}
+            {activeSkipSegment && !autoSkipNotice && autoNextSecondsLeft == null && !playbackError ? (
+              <div
+                key={`skip-${activeSkipSegment.startSec}`}
+                className={cn("absolute bottom-20 right-6 z-30", overlayEnterClass)}
+              >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={skipActiveSegment}
+                  className={overlayButtonClass}
+                >
+                  <FastForward className="h-4 w-4" />
+                  {SKIP_LABELS[activeSkipSegment.kind]}
+                </Button>
+              </div>
+            ) : null}
+            {autoNextSecondsLeft != null && nextEpisode != null && !playbackError ? (
+              <div
+                className={cn(
+                  "absolute bottom-20 right-6 z-30 flex w-72 flex-col gap-3 overflow-hidden rounded-xl border border-white/20 bg-black/70 p-4 text-white shadow-2xl backdrop-blur-2xl",
+                  overlayEnterClass
+                )}
+              >
+                <span className="text-sm">
+                  Episode {nextEpisode} starts in {autoNextSecondsLeft}s
+                </span>
+                {/* Drains over the countdown so the remaining time reads at a glance. */}
+                <div className="absolute inset-x-0 bottom-0 h-0.5 bg-white/10">
+                  <div
+                    className="h-full origin-left bg-white/80 motion-reduce:hidden"
+                    style={{
+                      animation: `oa-drain ${AUTO_NEXT_COUNTDOWN_SEC}s linear forwards`,
+                    }}
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setAutoNextSecondsLeft(null);
+                      onPlayNextEpisode?.();
+                    }}
+                    className={overlayButtonClass}
+                  >
+                    <SkipForward className="h-4 w-4" />
+                    Play now
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setAutoNextSecondsLeft(null);
+                    }}
+                    className="h-9 px-4 text-white/80 hover:bg-white/10 hover:text-white"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            {playbackError ? (
+              <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/85 px-4 text-center">
+                <p className="text-sm text-white/90 max-w-md">{playbackError}</p>
+                {nextSourceLabel && onTryNextSource ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={loadingEpisode || sourceSwitching}
+                    onClick={onTryNextSource}
+                  >
+                    Try {nextSourceLabel}
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={loadingEpisode}
+                  onClick={onRetryStream}
+                >
+                  {loadingEpisode ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <>
+                      <RefreshCw className="h-4 w-4 mr-2" />
+                      Reload stream
+                    </>
+                  )}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-2 text-muted-foreground px-4 text-center">
+            <span className="text-sm">Select an episode to play</span>
+          </div>
+        )}
+      </div>
+
+      <div
+        className={cn(
+          "absolute inset-x-0 top-0 z-20 flex items-center gap-3 px-4 py-3 bg-gradient-to-b from-black/80 via-black/45 to-transparent text-white transition-opacity duration-200",
+          isPlayerUiActive ? "opacity-100" : "opacity-0 pointer-events-none"
+        )}
+        onMouseEnter={() => {
+          setIsTopChromeHovered(true);
+        }}
+        onMouseLeave={() => {
+          setIsTopChromeHovered(false);
+        }}
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onBack}
+          aria-label="Back"
+          className="text-white hover:bg-white/15 hover:text-white shrink-0"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </Button>
+        <span className="text-sm font-medium truncate flex-1 min-w-0">
+          {showLoading && !hasShowDetails ? (
+            <span className="inline-flex items-center gap-2 text-white/80 font-normal">
+              <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+              Loading show...
+            </span>
+          ) : (
+            `${displayName} · Episode ${currentEpisode} (${isDub ? "Dub" : "Sub"})`
+          )}
+        </span>
+        {showError && !hasShowDetails ? (
+          <span className="text-xs text-red-300 shrink-0 max-w-[200px] truncate" title={showError}>
+            {showError}
+          </span>
+        ) : null}
+
+        <div className="flex items-center gap-2 shrink-0">
+          {sources && sources.length > 1 && onSourceSelect ? (
+            <Select
+              value={activeSourceId ?? undefined}
+              onValueChange={onSourceSelect}
+              onOpenChange={setIsSourceSelectOpen}
+              disabled={loadingEpisode || sourceSwitching}
+            >
+              <SelectTrigger className={cn(watchSelectTriggerClass, "w-[140px]")} title="Stream source">
+                {sourceSwitching ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Switching...
+                  </span>
+                ) : (
+                  <SelectValue placeholder="Source" />
+                )}
+              </SelectTrigger>
+              <SelectContent className={watchSelectContentClass}>
+                {sources.map((source) => (
+                  <SelectItem key={source.id} value={source.id} className={watchSelectItemClass}>
+                    {source.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={toggleAutoSkip}
+            aria-pressed={autoSkipOn}
+            title="Skip intros and outros automatically. Saved for all shows."
+            className={cn(
+              "h-8 border border-white/25 px-3 text-xs shadow-sm backdrop-blur-xl transition-colors hover:bg-white/[0.18] hover:text-white shrink-0",
+              autoSkipOn ? "bg-white/[0.22] text-white" : "bg-white/[0.06] text-white/60"
+            )}
+          >
+            Auto-skip {autoSkipOn ? "on" : "off"}
+          </Button>
+          {nextEpisode != null && onPlayNextEpisode ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={toggleAutoNext}
+                aria-pressed={autoNextEnabled}
+                title="Play the next episode automatically when this one ends"
+                className={cn(
+                  "h-8 border border-white/25 px-3 text-xs shadow-sm backdrop-blur-xl transition-colors hover:bg-white/[0.18] hover:text-white shrink-0",
+                  autoNextEnabled ? "bg-white/[0.22] text-white" : "bg-white/[0.06] text-white/60"
+                )}
+              >
+                Autoplay {autoNextEnabled ? "on" : "off"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={onPlayNextEpisode}
+                disabled={loadingEpisode}
+                title={`Play episode ${nextEpisode}`}
+                className="h-8 border border-white/25 bg-white/[0.12] px-3 text-white shadow-sm backdrop-blur-xl hover:bg-white/[0.18] hover:text-white shrink-0 text-xs gap-1.5"
+              >
+                <SkipForward className="h-3.5 w-3.5" />
+                <span>Next</span>
+              </Button>
+            </>
+          ) : null}
+          {streamQualities && streamQualities.length > 1 && onQualitySelect ? (
+            <Select
+              value={selectedQuality ?? streamQualities[0]?.id}
+              onValueChange={onQualitySelect}
+              onOpenChange={setIsQualitySelectOpen}
+              disabled={loadingEpisode || !playUrl}
+            >
+              <SelectTrigger className={watchSelectTriggerClass}>
+                <SelectValue placeholder="Quality" />
+              </SelectTrigger>
+              <SelectContent className={watchSelectContentClass}>
+                {streamQualities.map((quality) => (
+                  <SelectItem
+                    key={quality.id}
+                    value={quality.id}
+                    className={watchSelectItemClass}
+                  >
+                    {quality.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
+          {subtitleTracks && subtitleTracks.length > 0 ? (
+            <Select
+              value={activeSubtitleLabel ?? SUBTITLES_OFF_VALUE}
+              onValueChange={(value) => {
+                setActiveSubtitleLabel(value === SUBTITLES_OFF_VALUE ? null : value);
+              }}
+              onOpenChange={setIsSubtitleSelectOpen}
+              disabled={loadingEpisode || !playUrl}
+            >
+              <SelectTrigger className={watchSelectTriggerClass}>
+                <SelectValue placeholder="Subtitles" />
+              </SelectTrigger>
+              <SelectContent className={watchSelectContentClass}>
+                <SelectItem value={SUBTITLES_OFF_VALUE} className={watchSelectItemClass}>
+                  Subtitles off
+                </SelectItem>
+                {subtitleTracks.map((track) => (
+                  <SelectItem
+                    key={`${track.srclang}:${track.label}`}
+                    value={track.label}
+                    className={watchSelectItemClass}
+                  >
+                    {track.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
+          {onDownload ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onDownload}
+              disabled={loadingEpisode || !playUrl || isDownloading}
+              className="h-8 border border-white/25 bg-white/[0.12] px-3 text-white shadow-sm backdrop-blur-xl hover:bg-white/[0.18] hover:text-white shrink-0 text-xs gap-1.5"
+              title="Download episode"
+            >
+              {isDownloading ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Downloading...</span>
+                </>
+              ) : isDownloaded ? (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5 text-green-400" />
+                  <span>Downloaded</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Download</span>
+                </>
+              )}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

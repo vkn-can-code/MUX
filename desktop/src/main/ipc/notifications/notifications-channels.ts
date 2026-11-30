@@ -1,0 +1,9 @@
+export const NOTIFICATIONS_LIST_CHANNEL = "notifications:list";
+export const NOTIFICATIONS_MARK_READ_CHANNEL = "notifications:mark-read";
+export const NOTIFICATIONS_CLEAR_CHANNEL = "notifications:clear";
+export const NOTIFICATIONS_FOLLOWS_CHANNEL = "notifications:follows";
+export const NOTIFICATIONS_FOLLOW_CHANNEL = "notifications:follow";
+export const NOTIFICATIONS_UNFOLLOW_CHANNEL = "notifications:unfollow";
+export const NOTIFICATIONS_GET_SETTINGS_CHANNEL = "notifications:get-settings";
+export const NOTIFICATIONS_SET_SETTINGS_CHANNEL = "notifications:set-settings";
+export const NOTIFICATIONS_CHECK_NOW_CHANNEL = "notifications:check-now";

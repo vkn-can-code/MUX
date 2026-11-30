@@ -1,0 +1,377 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /*
+   * MUX palette: Ink #0A0A0A, Tile #1C1C1C, Volt #D4FF3A, Bone #F5F5F0.
+   * Volt is unreadable on Bone (1.06:1), so the light theme's accent is a deep Volt
+   * (#4D6300, 6.2:1). Dark theme uses true Volt with Ink text (17:1).
+   */
+  :root {
+    --background: 60 20% 95.1%; /* Bone */
+    --foreground: 0 0% 3.9%; /* Ink */
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 3.9%;
+    --primary: 73 100% 19.4%; /* deep Volt */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 60 11.5% 89.8%;
+    --secondary-foreground: 0 0% 3.9%;
+    --muted: 60 11.5% 89.8%;
+    --muted-foreground: 60 4% 34.7%;
+    --accent: 60 11.5% 89.8%;
+    --accent-foreground: 0 0% 3.9%;
+    --destructive: 358 75.1% 59%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 60 9.1% 84.9%;
+    --input: 60 9.1% 84.9%;
+    --ring: 73 100% 19.4%;
+    --radius: 0.75rem;
+    --chart-1: 73 100% 19.4%;
+    --chart-2: 173 58% 39%;
+    --chart-3: 197 37% 24%;
+    --chart-4: 43 74% 56%;
+    --chart-5: 27 87% 57%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 0 0% 3.9%;
+    --sidebar-primary: 73 100% 19.4%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 60 11.5% 89.8%;
+    --sidebar-accent-foreground: 0 0% 3.9%;
+    --sidebar-border: 60 9.1% 84.9%;
+    --sidebar-ring: 73 100% 19.4%;
+    /* Brand Volt for the logo's centre dot, same in both themes. */
+    --volt: 73 100% 61.4%;
+    color-scheme: light;
+  }
+
+  .dark {
+    --background: 0 0% 3.9%; /* Ink */
+    --foreground: 60 20% 95.1%; /* Bone */
+    --card: 0 0% 7.1%;
+    --card-foreground: 60 20% 95.1%;
+    --popover: 0 0% 8.6%;
+    --popover-foreground: 60 20% 95.1%;
+    --primary: 73 100% 61.4%; /* Volt */
+    --primary-foreground: 0 0% 3.9%; /* Ink on Volt: 17:1 */
+    --secondary: 0 0% 11%; /* Tile */
+    --secondary-foreground: 60 20% 95.1%;
+    --muted: 0 0% 11%;
+    --muted-foreground: 60 3.6% 61.8%;
+    --accent: 0 0% 11%;
+    --accent-foreground: 60 20% 95.1%;
+    --destructive: 358 75.1% 59%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 16.5%;
+    --input: 0 0% 16.5%;
+    --ring: 73 100% 61.4%;
+    --chart-1: 73 100% 61.4%;
+    --chart-2: 160 60% 45%;
+    --chart-3: 30 80% 55%;
+    --chart-4: 280 65% 60%;
+    --chart-5: 340 75% 55%;
+    --sidebar-background: 0 0% 5.5%;
+    --sidebar-foreground: 60 20% 95.1%;
+    --sidebar-primary: 73 100% 61.4%;
+    --sidebar-primary-foreground: 0 0% 3.9%;
+    --sidebar-accent: 0 0% 11%;
+    --sidebar-accent-foreground: 60 20% 95.1%;
+    --sidebar-border: 0 0% 16.5%;
+    --sidebar-ring: 73 100% 61.4%;
+    color-scheme: dark;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    /* Scrollbar: follows theme via CSS variables (light/dark) */
+    scrollbar-color: hsl(var(--muted-foreground) / 0.5) hsl(var(--muted));
+  }
+  *::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  *::-webkit-scrollbar-track {
+    background: hsl(var(--muted));
+  }
+  *::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.5);
+    border-radius: 6px;
+    border: 3px solid hsl(var(--muted));
+  }
+  #app {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground;
+    scrollbar-gutter: stable;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+  .draglayer {
+    @apply bg-background;
+    -webkit-app-region: drag;
+
+    .clickable {
+      -webkit-app-region: no-drag;
+    }
+  }
+}
+
+/* Autoplay countdown bar: drains from full to empty. */
+@keyframes oa-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Hero slide indicator: fills over the slide's duration. */
+@keyframes oa-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Home hero: slow drift on the active banner. */
+@keyframes oa-ken-burns {
+  from {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.1) translate3d(-1.5%, -1%, 0);
+  }
+}
+
+.oa-ken-burns {
+  animation-name: oa-ken-burns;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oa-ken-burns {
+    animation: none;
+  }
+}
+
+/* Home hero text: staggered reveal on each slide (delay via --d). */
+@keyframes oa-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes oa-word-up {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.oa-reveal {
+  animation: oa-rise 650ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* Mask: the word slides up from below its own line box. */
+.oa-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+.oa-word > span {
+  display: inline-block;
+  animation: oa-word-up 750ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oa-reveal,
+  .oa-word > span {
+    animation: none;
+  }
+}
+
+/* Home hero slide change: soft per-word fade-up (no hard mask), and an exit drift. */
+@keyframes oa-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes oa-slide-out {
+  from {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
+    filter: blur(6px);
+  }
+}
+
+.oa-word-in {
+  display: inline-block;
+  animation: oa-word-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.oa-slide-out {
+  animation: oa-slide-out 380ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oa-word-in,
+  .oa-slide-out {
+    animation: none;
+  }
+  .oa-slide-out {
+    opacity: 0;
+  }
+}
+
+/* Updater: sliding segment when the platform reports no download progress. */
+@keyframes oa-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.oa-indeterminate {
+  animation: oa-indeterminate 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oa-indeterminate {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+}
+
+/* Offline notice: arcs fade out from the outside in, then the slash draws. 3 cycles, then rest. */
+@keyframes oa-arc-fade {
+  0%,
+  15% {
+    opacity: 1;
+  }
+  45%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
+@keyframes oa-slash-draw {
+  from {
+    stroke-dashoffset: 110;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.oa-arc {
+  animation: oa-arc-fade 2.4s ease-in-out 3 both;
+}
+.oa-arc-3 {
+  animation-delay: 0s;
+}
+.oa-arc-2 {
+  animation-delay: 0.25s;
+}
+.oa-arc-1 {
+  animation-delay: 0.5s;
+}
+.oa-slash {
+  stroke-dasharray: 110;
+  animation: oa-slash-draw 0.6s ease-out 0.9s both;
+}
+
+/*
+ * Battery saver (offline mode): no animations, transitions, or blur anywhere.
+ * Blur and continuous animation are the main GPU costs in the UI.
+ */
+.oa-saver *,
+.oa-saver *::before,
+.oa-saver *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oa-arc,
+  .oa-slash {
+    animation: none;
+  }
+}
+
+/* Display type (MUX): Space Grotesk Bold for headings and the wordmark. */
+h1,
+h2,
+.font-display {
+  font-family: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+/* Footer: one heartbeat on hover. */
+@keyframes oa-heartbeat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scale(1.25);
+  }
+  45% {
+    transform: scale(0.95);
+  }
+  65% {
+    transform: scale(1.15);
+  }
+}

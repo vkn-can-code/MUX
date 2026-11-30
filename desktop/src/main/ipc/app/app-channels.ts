@@ -1,0 +1,15 @@
+export const APP_VERSION_CHANNEL = "app:version";
+export const APP_OS_CHANNEL = "app:os";
+export const APP_CHECK_FOR_UPDATE_CHANNEL = "app:check-for-update";
+export const APP_OPEN_LOGS_DIRECTORY_CHANNEL = "app:open-logs-directory";
+export const APP_LIST_GITHUB_ISSUES_CHANNEL = "app:list-github-issues";
+export const APP_LIST_PINNED_GITHUB_ISSUES_CHANNEL = "app:list-pinned-github-issues";
+export const APP_GET_NEW_EPISODE_ALERTS_CHANNEL = "app:get-new-episode-alerts";
+export const APP_SET_NEW_EPISODE_ALERTS_CHANNEL = "app:set-new-episode-alerts";
+export const APP_PROCESS_METRICS_CHANNEL = "app:process-metrics";
+export const OFFLINE_MODE_GET_CHANNEL = "offline-mode:get";
+export const OFFLINE_MODE_SET_CHANNEL = "offline-mode:set";
+export const UPDATER_GET_STATE_CHANNEL = "updater:get-state";
+export const UPDATER_CHECK_CHANNEL = "updater:check";
+export const UPDATER_DOWNLOAD_CHANNEL = "updater:download";
+export const UPDATER_INSTALL_CHANNEL = "updater:install";

@@ -1,0 +1,92 @@
+<img src="./desktop/public/icon.svg" width="112" alt="MUX app icon"/>
+
+# MUX
+
+![GitHub Release](https://img.shields.io/github/v/release/vkn-can-code/MUX?include_prereleases&label=release)
+![Downloads](https://img.shields.io/github/downloads/vkn-can-code/MUX/total)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS-1C1C1C)
+
+MUX is a fast, modern anime desktop app for Windows and macOS: browse what's airing, pick up where you left off, and keep episodes for offline viewing.
+
+[Download](#download) · [Features](#features) · [Updates](#updates) · [Build from source](#build-from-source) · [Credits](#credits)
+
+## Features
+
+- **Home**: seasonal highlights, continue watching, what's airing today, new episodes, and the season's top 10
+- **Schedule**: the week's airing times in your local time, with an "only shows I'm watching" filter
+- **Player**: skip intro, outro, and recap (automatic if you like), autoplay the next episode, keyboard shortcuts, and switching between stream sources if one fails
+- **Downloads**: pick sub or dub and quality, download one episode or a whole selection, and browse your library by title
+- **Offline mode**: a battery-saving mode that shows only your downloads when you have no connection
+- **Notifications**: follow airing shows and get notified when a new episode is out, optionally including your AniList Watching list
+- **AniList**: sync your lists and watch progress
+- **In-app updates**: new versions download and install from inside the app
+
+## Download
+
+Get the latest version from **[Releases](https://github.com/vkn-can-code/MUX/releases)**.
+
+| Platform | File |
+| --- | --- |
+| Windows 10/11 (64-bit) | `MUX-<version>.Setup.exe` |
+| macOS (Apple silicon) | `MUX-darwin-arm64-<version>.zip` |
+
+### Windows
+
+Run the `Setup.exe`. MUX installs and opens on its own.
+
+MUX isn't code-signed yet, so Windows SmartScreen may warn you the first time. Choose **More info → Run anyway**.
+
+### macOS
+
+1. Unzip the download and move **MUX.app** to your **Applications** folder.
+2. MUX isn't signed with an Apple Developer ID yet, so on first launch macOS blocks it. Run this once in Terminal:
+
+   ```bash
+   xattr -cr /Applications/MUX.app
+   ```
+
+3. Open MUX from Applications.
+
+You only need step 2 for the first install. Updates installed from inside the app don't need it.
+
+## Updates
+
+MUX checks GitHub for a new version when it starts and every 6 hours after. When one is available, a card offers **Download and install**; after the download, **Restart to update** relaunches on the new version. You can also check from **Settings → App version**.
+
+On macOS, keep MUX in your Applications folder so it can update itself.
+
+## Build from source
+
+Requirements: **Node.js 22 LTS** (Node 26 currently breaks Electron's packaging tools) and npm.
+
+```bash
+cd desktop
+npm install
+npm start          # run in development
+npm run make       # build installers for your current OS into desktop/out/make
+```
+
+With npm 11, install scripts are blocked by default. If `npm start` says Electron failed to install, run `node node_modules/electron/install.js` once.
+
+### Releasing
+
+1. Bump `version` in `desktop/package.json`, commit, and push a tag:
+
+   ```bash
+   git tag v1.0.1 && git push origin v1.0.1
+   ```
+
+2. GitHub Actions builds Windows and macOS and publishes them to a **prerelease**.
+3. Check the release, then mark it **Set as the latest release**. Installed apps only update to the latest (non-prerelease) release.
+
+## Credits
+
+MUX is built on [Openanime](https://github.com/wuon/openanime) by wuon, whose provider approach builds on [ani-cli](https://github.com/pystardust/ani-cli). Metadata and schedules come from [AniList](https://anilist.co), and skip timestamps from [AniSkip](https://aniskip.com).
+
+Designed and developed by [vivekknair](https://vivekknair.is-a.dev).
+
+MUX doesn't host any video. Episodes are streamed from third-party sources.
+
+## License
+
+[GPL-3.0](./LICENSE.txt). As a derivative of Openanime, MUX is released under the same license.

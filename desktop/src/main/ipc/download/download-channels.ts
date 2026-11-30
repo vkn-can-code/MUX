@@ -1,0 +1,10 @@
+export const DOWNLOAD_START_CHANNEL = "download:start";
+export const DOWNLOAD_CANCEL_CHANNEL = "download:cancel";
+export const DOWNLOAD_GET_ALL_CHANNEL = "download:get-all";
+export const DOWNLOAD_CLEAR_CHANNEL = "download:clear";
+export const DOWNLOAD_OPEN_FOLDER_CHANNEL = "download:open-folder";
+export const DOWNLOAD_OPEN_FILE_CHANNEL = "download:open-file";
+export const DOWNLOAD_GET_SETTINGS_CHANNEL = "download:get-settings";
+export const DOWNLOAD_SET_SETTINGS_CHANNEL = "download:set-settings";
+export const DOWNLOAD_SELECT_DIRECTORY_CHANNEL = "download:select-directory";
+export const DOWNLOAD_PROGRESS_EVENT_CHANNEL = "download:progress-event";
