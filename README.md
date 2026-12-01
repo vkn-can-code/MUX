@@ -50,6 +50,12 @@ MUX isn't code-signed yet, so Windows SmartScreen may warn you the first time. C
 
 You only need step 2 once. Updates installed from inside the app don't need it.
 
+If macOS says **"MUX is damaged and can't be opened"** (version 1.0.0 had a signing bug on Mac), run this once in Terminal, then open MUX:
+
+```bash
+xattr -cr /Applications/MUX.app && codesign --force --deep --sign - /Applications/MUX.app
+```
+
 ## Updates
 
 MUX checks GitHub for a new version when it starts and every 6 hours after. When one is available, a card offers **Download and install**; after the download, **Restart to update** relaunches on the new version. You can also check from **Settings → App version**.
