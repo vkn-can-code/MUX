@@ -3,7 +3,7 @@
 # MUX
 
 ![GitHub Release](https://img.shields.io/github/v/release/vkn-can-code/MUX?include_prereleases&label=release)
-![Downloads](https://img.shields.io/github/downloads/vkn-can-code/MUX/total)
+![Total downloads](https://img.shields.io/github/downloads/vkn-can-code/MUX/total?label=total%20downloads&color=D4FF3A&labelColor=1C1C1C)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS-1C1C1C)
 
 MUX is a fast, modern anime desktop app for Windows and macOS: browse what's airing, pick up where you left off, and keep episodes for offline viewing.
@@ -27,6 +27,13 @@ MUX is a fast, modern anime desktop app for Windows and macOS: browse what's air
   <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-Windows-Setup.exe"><img alt="Download for Windows" height="40" src="https://img.shields.io/badge/-Download_for_Windows-D4FF3A?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iIzBBMEEwQSIgZD0iTTIgNC41IDEwLjUgMy4zdjguMkgyem05LjUtMS4zTDIyIDEuOHY5LjdIMTEuNXpNMiAxMi41aDguNXY4LjJMMiAxOS41em05LjUgMEgyMnY5LjdsLTEwLjUtMS40eiIvPjwvc3ZnPg%3D%3D&logoColor=0A0A0A"></a>
   &nbsp;
   <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-macOS-arm64.dmg"><img alt="Download for macOS" height="40" src="https://img.shields.io/badge/-Download_for_macOS-D4FF3A?style=for-the-badge&logo=apple&logoColor=0A0A0A"></a>
+</p>
+
+Downloads of the latest version:
+
+<p>
+  <img alt="Windows downloads, latest version" src="https://img.shields.io/github/downloads/vkn-can-code/MUX/latest/MUX-Windows-Setup.exe?label=Windows&color=1C1C1C&labelColor=0A0A0A&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI0Y1RjVGMCIgZD0iTTIgNC41IDEwLjUgMy4zdjguMkgyem05LjUtMS4zTDIyIDEuOHY5LjdIMTEuNXpNMiAxMi41aDguNXY4LjJMMiAxOS41em05LjUgMEgyMnY5LjdsLTEwLjUtMS40eiIvPjwvc3ZnPg%3D%3D">
+  <img alt="macOS downloads, latest version" src="https://img.shields.io/github/downloads/vkn-can-code/MUX/latest/MUX-macOS-arm64.dmg?label=macOS&color=1C1C1C&labelColor=0A0A0A&logo=apple&logoColor=F5F5F0">
 </p>
 
 | | Windows | macOS |
