@@ -23,16 +23,17 @@ MUX is a fast, modern anime desktop app for Windows and macOS: browse what's air
 
 ## Download
 
-Get the latest version from **[Releases](https://github.com/vkn-can-code/MUX/releases)**.
+<p>
+  <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-Windows-Setup.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/Download_for-Windows-1C1C1C?style=for-the-badge&logo=windows&logoColor=white&labelColor=0A0A0A"></a>
+  &nbsp;
+  <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-macOS-darwin-arm64.zip"><img alt="Download for macOS" src="https://img.shields.io/badge/Download_for-macOS-1C1C1C?style=for-the-badge&logo=apple&logoColor=white&labelColor=0A0A0A"></a>
+</p>
 
-| Platform | File |
-| --- | --- |
-| Windows 10/11 (64-bit) | `MUX-<version>.Setup.exe` |
-| macOS (Apple silicon) | `MUX-darwin-arm64-<version>.zip` |
+The buttons download the latest version directly: Windows 10/11 (64-bit) and macOS on Apple silicon. All versions are on the [Releases](https://github.com/vkn-can-code/MUX/releases) page.
 
 ### Windows
 
-Run the `Setup.exe`. MUX installs and opens on its own.
+Run `MUX-Windows-Setup.exe`. MUX installs and opens on its own.
 
 MUX isn't code-signed yet, so Windows SmartScreen may warn you the first time. Choose **More info → Run anyway**.
 

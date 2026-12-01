@@ -6,6 +6,8 @@ import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { VitePlugin } from "@electron-forge/plugin-vite";
 import type { ForgeConfig } from "@electron-forge/shared-types";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
+import { rename } from "node:fs/promises";
+import path from "node:path";
 
 const isWindows = process.platform === "win32";
 
@@ -30,7 +32,37 @@ const config: ForgeConfig = {
     extraResource: isWindows ? ["bin/ffmpeg.exe"] : ["bin/ffmpeg"],
   },
   rebuildConfig: {},
-  makers: [new MakerSquirrel({}), new MakerZIP({}, ["darwin"]), new MakerRpm({}), new MakerDeb({})],
+  makers: [
+    // Fixed installer name so README buttons can link to releases/latest/download/.
+    new MakerSquirrel({ setupExe: "MUX-Windows-Setup.exe" }),
+    new MakerZIP({}, ["darwin"]),
+    new MakerRpm({}),
+    new MakerDeb({}),
+  ],
+  hooks: {
+    /**
+     * Give the macOS zip a fixed name (MUX-macOS-darwin-<arch>.zip) for the same
+     * stable download link. Keeps "darwin-<arch>" and ".zip": the in-app updater
+     * finds the Mac asset by those.
+     */
+    postMake: async (_config, results) => {
+      for (const result of results) {
+        if (result.platform !== "darwin") continue;
+        result.artifacts = await Promise.all(
+          result.artifacts.map(async (artifact) => {
+            if (!artifact.endsWith(".zip")) return artifact;
+            const renamed = path.join(
+              path.dirname(artifact),
+              `MUX-macOS-darwin-${result.arch}.zip`
+            );
+            await rename(artifact, renamed);
+            return renamed;
+          })
+        );
+      }
+      return results;
+    },
+  },
   plugins: [
     new VitePlugin({
       // `build` can specify multiple entry builds, which can be Main process, Preload scripts, Worker process, etc.
