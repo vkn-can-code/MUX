@@ -21,6 +21,8 @@ jobs:
       contents: write
 
     strategy:
+      # One platform failing shouldn't cancel the other's build.
+      fail-fast: false
       matrix:
         # MUX ships for Windows and macOS. macos-15 (Apple silicon) instead of
         # macos-latest: the latest pool often has no free runners.
@@ -44,8 +46,18 @@ jobs:
         run: npm run download-ffmpeg
         working-directory: desktop
 
+      # Packaging sometimes fails on the first try with "Response code 618
+      # (jwt:expired)" while downloading from GitHub; a retry gets a fresh link.
+      # The failure happens before anything is uploaded, so retrying is safe.
       - name: Publish app
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run publish
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            npm run publish && exit 0
+            echo "::warning::Publish attempt $attempt failed, retrying in 20s"
+            sleep 20
+          done
+          exit 1
         working-directory: desktop
