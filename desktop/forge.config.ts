@@ -1,4 +1,5 @@
 import { MakerDeb } from "@electron-forge/maker-deb";
+import { MakerDMG } from "@electron-forge/maker-dmg";
 import { MakerRpm } from "@electron-forge/maker-rpm";
 import { MakerSquirrel } from "@electron-forge/maker-squirrel";
 import { MakerZIP } from "@electron-forge/maker-zip";
@@ -35,7 +36,22 @@ const config: ForgeConfig = {
   makers: [
     // Fixed installer name so README buttons can link to releases/latest/download/.
     new MakerSquirrel({ setupExe: "MUX-Windows-Setup.exe" }),
+    // macOS: the zip is what the in-app updater downloads; the dmg is the
+    // drag-to-Applications installer for first installs (fixed name for the
+    // README button; CI builds on Apple silicon).
     new MakerZIP({}, ["darwin"]),
+    new MakerDMG(
+      {
+        name: "MUX-macOS-arm64",
+        format: "ULFO",
+        icon: "./public/icon.icns",
+        iconSize: 96,
+        additionalDMGOptions: {
+          window: { size: { width: 540, height: 380 } },
+        },
+      },
+      ["darwin"]
+    ),
     new MakerRpm({}),
     new MakerDeb({}),
   ],

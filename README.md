@@ -26,7 +26,7 @@ MUX is a fast, modern anime desktop app for Windows and macOS: browse what's air
 <p>
   <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-Windows-Setup.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/Download_for-Windows-1C1C1C?style=for-the-badge&logo=windows&logoColor=white&labelColor=0A0A0A"></a>
   &nbsp;
-  <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-macOS-darwin-arm64.zip"><img alt="Download for macOS" src="https://img.shields.io/badge/Download_for-macOS-1C1C1C?style=for-the-badge&logo=apple&logoColor=white&labelColor=0A0A0A"></a>
+  <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-macOS-arm64.dmg"><img alt="Download for macOS" src="https://img.shields.io/badge/Download_for-macOS-1C1C1C?style=for-the-badge&logo=apple&logoColor=white&labelColor=0A0A0A"></a>
 </p>
 
 The buttons download the latest version directly: Windows 10/11 (64-bit) and macOS on Apple silicon. All versions are on the [Releases](https://github.com/vkn-can-code/MUX/releases) page.
@@ -39,16 +39,16 @@ MUX isn't code-signed yet, so Windows SmartScreen may warn you the first time. C
 
 ### macOS
 
-1. Unzip the download and move **MUX.app** to your **Applications** folder.
-2. MUX isn't signed with an Apple Developer ID yet, so on first launch macOS blocks it. Run this once in Terminal:
+1. Open **MUX-macOS-arm64.dmg** and drag **MUX** onto the **Applications** folder.
+2. Open MUX from Applications. MUX isn't signed with an Apple Developer ID yet, so the first time macOS says it can't verify the app. Click **Done**, then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to MUX.
+
+   Prefer Terminal? This does the same:
 
    ```bash
    xattr -cr /Applications/MUX.app
    ```
 
-3. Open MUX from Applications.
-
-You only need step 2 for the first install. Updates installed from inside the app don't need it.
+You only need step 2 once. Updates installed from inside the app don't need it.
 
 ## Updates
 
