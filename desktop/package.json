@@ -1,7 +1,7 @@
 {
   "name": "Openanime",
   "productName": "MUX",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "MUX: a fast, modern anime desktop app for Windows and macOS.",
   "main": ".vite/build/main.js",
   "scripts": {
