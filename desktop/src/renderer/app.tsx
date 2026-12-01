@@ -8,6 +8,7 @@ import { HashRouter, Route, Routes } from "react-router-dom";
 
 import { ErrorBoundary } from "@/renderer/components/error-boundary";
 import { ScrollToTop } from "@/renderer/components/scroll-to-top";
+import { SplashScreen } from "@/renderer/components/splash-screen";
 import { initI18n } from "@/renderer/helpers/i18n/i18n";
 import { updateAppLanguage } from "@/renderer/helpers/i18n/language-helpers";
 import { applyStoredThemeClass, syncThemeWithLocal } from "@/renderer/helpers/theme/theme-helper";
@@ -60,6 +61,7 @@ export default function App() {
   return (
     <ErrorBoundary scope="MUX">
       <HashRouter>
+        <SplashScreen />
         <ScrollToTop />
         <Routes>
           <Route element={<SidebarLayout />}>

@@ -375,3 +375,146 @@ h2,
     transform: scale(1.15);
   }
 }
+
+/* Launch splash: the MUX mark constructs itself (see splash-screen.tsx). */
+.oa-splash-field,
+.oa-splash-grow,
+.oa-splash-volt,
+.oa-splash-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes oa-splash-field-in {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Field dot first (small, dim), then swells into a bright stroke dot. */
+@keyframes oa-splash-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes oa-splash-swell {
+  0% {
+    transform: scale(0.43);
+    fill: hsl(var(--foreground) / 0.2);
+  }
+  60% {
+    transform: scale(1.14);
+    fill: hsl(var(--foreground));
+  }
+  100% {
+    transform: scale(1);
+    fill: hsl(var(--foreground));
+  }
+}
+
+@keyframes oa-splash-pop {
+  0% {
+    transform: scale(0);
+  }
+  65% {
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes oa-splash-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+@keyframes oa-splash-word-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes oa-splash-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes oa-splash-shrink-out {
+  to {
+    transform: scale(0.94);
+  }
+}
+
+.oa-splash-field {
+  animation: oa-splash-field-in 260ms ease-out both;
+}
+
+.oa-splash-grow {
+  fill: hsl(var(--foreground) / 0.2);
+  transform: scale(0.43);
+  animation:
+    oa-splash-appear 260ms ease-out both,
+    oa-splash-swell 420ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+.oa-splash-volt {
+  animation: oa-splash-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.oa-splash-ring {
+  opacity: 0;
+  animation: oa-splash-pulse 700ms ease-out both;
+}
+
+.oa-splash-word {
+  animation: oa-splash-word-in 500ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.oa-splash-out {
+  animation: oa-splash-fade 380ms ease-in forwards;
+}
+
+.oa-splash-shrink {
+  animation: oa-splash-shrink-out 380ms ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oa-splash-field,
+  .oa-splash-grow,
+  .oa-splash-volt,
+  .oa-splash-ring,
+  .oa-splash-word {
+    animation: none;
+  }
+  .oa-splash-grow {
+    transform: none;
+    fill: hsl(var(--foreground));
+  }
+  .oa-splash-ring {
+    display: none;
+  }
+}
