@@ -6,7 +6,7 @@ import path from "path";
 import { initElectronUserAgent } from "@/main/electron-user-agent";
 import { APP_PROTOCOL, completeAniListOAuthFromDeepLink } from "@/main/ipc/anilist/anilist-oauth";
 import { registerListeners } from "@/main/ipc/listeners";
-import { initKeychainNotice } from "@/main/keychain-notice";
+import { showKeychainNoticeIfNeeded } from "@/main/keychain-notice";
 import { initLogger } from "@/main/logger";
 import { startBackgroundJobs } from "@/main/offline-mode";
 import { isAppShuttingDown, shutdownBackgroundResources } from "@/main/shutdown";
@@ -104,8 +104,16 @@ const createWindow = () => {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.on("ready", () => {
-  // Before any window: decides whether to explain the macOS Keychain prompt.
-  initKeychainNotice();
+  // Before any window or session: macOS asks for the Keychain as soon as one exists,
+  // so the explanation has to come first.
+  void showKeychainNoticeIfNeeded().finally(startApp);
+});
+
+/** False while the Keychain explainer is open: no window may exist before it closes. */
+let appStarted = false;
+
+function startApp() {
+  appStarted = true;
   initElectronUserAgent();
   registerAppProtocol();
   registerListeners();
@@ -118,7 +126,7 @@ app.on("ready", () => {
       completeAniListOAuthFromDeepLink(initialDeepLink);
     }
   });
-});
+}
 
 // Hidden provider windows are destroyed on shutdown so this event can fire
 // after the user closes the visible window. We quit on all platforms.
@@ -134,7 +142,7 @@ app.on("before-quit", () => {
 app.on("activate", () => {
   // On OS X it's common to re-create a window in the app when the
   // dock icon is clicked and there are no other windows open.
-  if (isAppShuttingDown()) return;
+  if (isAppShuttingDown() || !appStarted) return;
   if (BrowserWindow.getAllWindows().length === 0) {
     createWindow();
   }

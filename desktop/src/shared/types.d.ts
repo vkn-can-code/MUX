@@ -390,11 +390,6 @@ interface AppContext {
   getNewEpisodeAlerts: () => Promise<boolean>;
   setNewEpisodeAlerts: (enabled: boolean) => Promise<boolean>;
   /** Offline mode / battery saver (stops background network jobs). */
-  /** macOS Keychain explainer, shown after updates (see main/keychain-notice.ts). */
-  keychainNotice: {
-    take: () => Promise<boolean>;
-    hideForever: () => Promise<void>;
-  };
   offlineMode: {
     get: () => Promise<boolean>;
     set: (enabled: boolean) => Promise<boolean>;

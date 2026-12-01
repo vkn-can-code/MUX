@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { coerce, gt, valid } from "semver";
 
 import { getElectronUserAgent } from "@/main/electron-user-agent";
+import { log } from "@/main/logger";
 import type { UpdaterState } from "@/shared/app-update-types";
 
 /**
@@ -56,6 +57,12 @@ let windowsListenersAdded = false;
 
 function setState(next: Partial<UpdaterState> & { status: UpdaterState["status"] }): void {
   state = { currentVersion: app.getVersion(), ...next } as UpdaterState;
+  // Progress ticks would flood the log; everything else is worth a line.
+  if (state.status !== "downloading" || state.percent === 0) {
+    const { status, ...rest } = state;
+    if (status === "error") log.warn("[updater]", status, rest);
+    else log.info("[updater]", status, rest);
+  }
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(UPDATER_STATE_EVENT, state);
   }

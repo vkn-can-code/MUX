@@ -13,8 +13,6 @@ import {
   APP_OS_CHANNEL,
   APP_PROCESS_METRICS_CHANNEL,
   APP_SET_NEW_EPISODE_ALERTS_CHANNEL,
-  KEYCHAIN_NOTICE_HIDE_CHANNEL,
-  KEYCHAIN_NOTICE_TAKE_CHANNEL,
   OFFLINE_MODE_GET_CHANNEL,
   OFFLINE_MODE_SET_CHANNEL,
   UPDATER_CHECK_CHANNEL,
@@ -38,10 +36,6 @@ export function exposeAppContext() {
       ipcRenderer.invoke(APP_LIST_PINNED_GITHUB_ISSUES_CHANNEL) as Promise<GithubIssuesListResult>,
     getNewEpisodeAlerts: () =>
       ipcRenderer.invoke(APP_GET_NEW_EPISODE_ALERTS_CHANNEL) as Promise<boolean>,
-    keychainNotice: {
-      take: () => ipcRenderer.invoke(KEYCHAIN_NOTICE_TAKE_CHANNEL) as Promise<boolean>,
-      hideForever: () => ipcRenderer.invoke(KEYCHAIN_NOTICE_HIDE_CHANNEL) as Promise<void>,
-    },
     offlineMode: {
       get: () => ipcRenderer.invoke(OFFLINE_MODE_GET_CHANNEL) as Promise<boolean>,
       set: (enabled: boolean) =>

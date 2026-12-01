@@ -1,7 +1,6 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import { platform as nodePlatform } from "node:os";
 
-import { hideKeychainNoticeForever, takeKeychainNotice } from "@/main/keychain-notice";
 import { openLogsDirectory } from "@/main/logger";
 import { isOfflineMode, setOfflineMode } from "@/main/offline-mode";
 import {
@@ -24,8 +23,6 @@ import {
   APP_OS_CHANNEL,
   APP_PROCESS_METRICS_CHANNEL,
   APP_SET_NEW_EPISODE_ALERTS_CHANNEL,
-  KEYCHAIN_NOTICE_HIDE_CHANNEL,
-  KEYCHAIN_NOTICE_TAKE_CHANNEL,
   OFFLINE_MODE_GET_CHANNEL,
   OFFLINE_MODE_SET_CHANNEL,
   UPDATER_CHECK_CHANNEL,
@@ -79,8 +76,6 @@ export function addAppEventListeners() {
       cpuPercent: Math.round(m.cpu.percentCPUUsage * 10) / 10,
     }));
   });
-  ipcMain.handle(KEYCHAIN_NOTICE_TAKE_CHANNEL, () => takeKeychainNotice());
-  ipcMain.handle(KEYCHAIN_NOTICE_HIDE_CHANNEL, () => hideKeychainNoticeForever());
   ipcMain.handle(OFFLINE_MODE_GET_CHANNEL, () => isOfflineMode());
   ipcMain.handle(OFFLINE_MODE_SET_CHANNEL, (_e, enabled: unknown) => setOfflineMode(enabled === true));
   ipcMain.handle(UPDATER_GET_STATE_CHANNEL, () => getUpdaterState());
