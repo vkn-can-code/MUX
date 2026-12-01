@@ -76,28 +76,80 @@ function summarizeNotes(body: string): string {
     .slice(0, 600);
 }
 
-async function fetchLatestRelease(): Promise<LatestRelease> {
-  const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
-    headers: { "User-Agent": getElectronUserAgent(), Accept: "application/vnd.github+json" },
+/**
+ * Latest version without the GitHub API: the public /releases/latest page
+ * redirects to /releases/tag/<tag>. The API allows only 60 unauthenticated
+ * requests per hour per network (shared with the issues pages), which surfaced
+ * as "GitHub returned 403"; the redirect isn't subject to that limit.
+ */
+async function fetchLatestTag(): Promise<string> {
+  const res = await fetch(`https://github.com/${GITHUB_REPO}/releases/latest`, {
+    headers: { "User-Agent": getElectronUserAgent() },
+    redirect: "manual",
   });
-  if (!res.ok) throw new Error(`GitHub returned ${res.status}`);
-  const data = (await res.json()) as {
-    tag_name?: string;
-    html_url?: string;
-    body?: string | null;
-    published_at?: string | null;
-    assets?: ReleaseAsset[];
-  };
-  const tag = data.tag_name?.trim() ?? "";
+  const location = res.headers.get("location") ?? "";
+  const match = /\/releases\/tag\/([^/?#]+)/.exec(location);
+  if (match?.[1]) return decodeURIComponent(match[1]);
+  if (res.status === 404) throw new Error("No releases published yet.");
+  throw new Error(`Couldn't read the latest release from GitHub (${res.status}).`);
+}
+
+/** Release notes are a nice-to-have: one API call, only when an update exists. */
+async function fetchReleaseNotes(tag: string): Promise<string> {
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/${GITHUB_REPO}/releases/tags/${encodeURIComponent(tag)}`,
+      {
+        headers: { "User-Agent": getElectronUserAgent(), Accept: "application/vnd.github+json" },
+        signal: AbortSignal.timeout(8000),
+      }
+    );
+    if (!res.ok) return "";
+    const data = (await res.json()) as { body?: string | null };
+    return summarizeNotes(data.body ?? "");
+  } catch {
+    return "";
+  }
+}
+
+/** Size of a release file via a HEAD request (follows GitHub's redirect to storage). */
+async function fetchAssetSize(url: string): Promise<number> {
+  try {
+    const res = await fetch(url, {
+      method: "HEAD",
+      headers: { "User-Agent": getElectronUserAgent() },
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok ? Number(res.headers.get("content-length")) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function fetchLatestRelease(): Promise<LatestRelease> {
+  const tag = await fetchLatestTag();
   const version = tag.replace(/^v/i, "");
   if (!version) throw new Error("Latest release has no version tag");
+  // Installers have fixed names (see forge.config.ts), so the Mac download URL
+  // can be built without listing the release's assets.
+  const arch = process.arch === "arm64" ? "arm64" : "x64";
+  const macName = `MUX-macOS-darwin-${arch}.zip`;
   return {
     version,
     tag,
-    url: data.html_url ?? `https://github.com/${GITHUB_REPO}/releases/latest`,
-    notes: summarizeNotes(data.body ?? ""),
-    publishedAt: data.published_at ?? null,
-    assets: Array.isArray(data.assets) ? data.assets : [],
+    url: `https://github.com/${GITHUB_REPO}/releases/tag/${encodeURIComponent(tag)}`,
+    notes: "",
+    publishedAt: null,
+    assets:
+      process.platform === "darwin"
+        ? [
+            {
+              name: macName,
+              browser_download_url: `https://github.com/${GITHUB_REPO}/releases/download/${encodeURIComponent(tag)}/${macName}`,
+              size: 0,
+            },
+          ]
+        : [],
   };
 }
 
@@ -154,6 +206,14 @@ export async function checkForUpdates(): Promise<UpdaterState> {
     setState({ status: "up-to-date", checkedAt: Date.now() });
     return state;
   }
+  const [notes, macSize] = await Promise.all([
+    fetchReleaseNotes(latest.tag),
+    process.platform === "darwin" && latest.assets[0]
+      ? fetchAssetSize(latest.assets[0].browser_download_url)
+      : Promise.resolve(0),
+  ]);
+  latest.notes = notes;
+  if (latest.assets[0] && macSize) latest.assets[0].size = macSize;
   const blocker = await installBlocker();
   setState({
     status: "available",
