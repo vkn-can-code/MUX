@@ -6,6 +6,7 @@ import path from "path";
 import { initElectronUserAgent } from "@/main/electron-user-agent";
 import { APP_PROTOCOL, completeAniListOAuthFromDeepLink } from "@/main/ipc/anilist/anilist-oauth";
 import { registerListeners } from "@/main/ipc/listeners";
+import { initKeychainNotice } from "@/main/keychain-notice";
 import { initLogger } from "@/main/logger";
 import { startBackgroundJobs } from "@/main/offline-mode";
 import { isAppShuttingDown, shutdownBackgroundResources } from "@/main/shutdown";
@@ -103,6 +104,8 @@ const createWindow = () => {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.on("ready", () => {
+  // Before any window: decides whether to explain the macOS Keychain prompt.
+  initKeychainNotice();
   initElectronUserAgent();
   registerAppProtocol();
   registerListeners();

@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { AppFooter } from "@/renderer/components/app-footer";
 import { ErrorBoundary } from "@/renderer/components/error-boundary";
+import { KeychainNotice } from "@/renderer/components/keychain-notice";
 import { OfflineNotice, OfflineShell } from "@/renderer/components/offline-mode";
 import { AppSidebar } from "@/renderer/components/sidebar/app-sidebar";
 import { Titlebar } from "@/renderer/components/titlebar";
@@ -64,6 +65,7 @@ export default function SidebarLayout() {
       <Titlebar className="border-border border-b" />
       {showOfflineShell ? null : <AppSidebar />}
       {offlineMode ? null : <UpdatePrompt />}
+      <KeychainNotice />
       {!online && !offlineMode && !offlineNoticeDismissed ? (
         <OfflineNotice
           onEnableOfflineMode={() => setOfflineMode(true)}
