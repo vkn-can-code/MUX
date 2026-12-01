@@ -109,8 +109,6 @@ With npm 11, install scripts are blocked by default. If `npm start` says Electro
 
 MUX is built on [Openanime](https://github.com/wuon/openanime) by wuon, whose provider approach builds on [ani-cli](https://github.com/pystardust/ani-cli). Metadata and schedules come from [AniList](https://anilist.co), and skip timestamps from [AniSkip](https://aniskip.com).
 
-Designed and developed by [vivekknair](https://vivekknair.is-a.dev).
-
 MUX doesn't host any video. Episodes are streamed from third-party sources.
 
 ## License

@@ -1,10 +1,6 @@
-import { ArrowUpRight } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/renderer/lib/utils";
-
-const PORTFOLIO_URL = "https://vivekknair.is-a.dev";
-const OWNER = "vivekknair";
 
 /** Which dots of the 5x5 MUX "M" are large (the letter) vs small (the field). */
 const isLarge = (col: number, row: number) =>
@@ -102,27 +98,10 @@ export function AppFooter() {
 
           <span aria-hidden className="h-3 w-px bg-border" />
 
-          {/* Owner: a Volt underline draws across on hover; opens the portfolio. */}
-          <a
-            href={PORTFOLIO_URL}
-            onClick={(event) => {
-              // Open the portfolio in the system browser, not inside the app.
-              event.preventDefault();
-              void window.urlOpener.openUrl(PORTFOLIO_URL);
-            }}
-            className="group relative inline-flex items-center gap-1 rounded-sm pb-0.5 text-foreground/80 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            © {new Date().getFullYear()}
-            <span className="font-display font-bold tracking-tight">{OWNER}</span>
-            <ArrowUpRight
-              aria-hidden
-              className="h-3 w-3 transition-transform duration-300 group-hover:-translate-y-px group-hover:translate-x-px motion-reduce:transition-none"
-            />
-            <span
-              aria-hidden
-              className="absolute inset-x-0 -bottom-px h-px origin-left scale-x-0 bg-primary transition-transform duration-300 ease-out group-hover:scale-x-100 group-focus-visible:scale-x-100 motion-reduce:transition-none"
-            />
-          </a>
+          <span className="text-foreground/80">
+            © {new Date().getFullYear()}{" "}
+            <span className="font-display font-bold tracking-tight">MUX</span>
+          </span>
 
           {version ? (
             <>

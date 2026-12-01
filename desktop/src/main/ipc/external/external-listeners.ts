@@ -8,8 +8,6 @@ const ALLOWED_HOSTS = new Set([
   "www.github.com",
   "git-scm.com",
   "www.git-scm.com",
-  // Author's portfolio (footer credit).
-  "vivekknair.is-a.dev",
 ]);
 
 function isAllowedExternalUrl(url: string): boolean {
