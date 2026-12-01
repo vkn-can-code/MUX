@@ -24,9 +24,9 @@ MUX is a fast, modern anime desktop app for Windows and macOS: browse what's air
 ## Download
 
 <p>
-  <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-Windows-Setup.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/Download_for-Windows-1C1C1C?style=for-the-badge&logo=windows&logoColor=white&labelColor=0A0A0A"></a>
+  <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-Windows-Setup.exe"><img alt="Download for Windows" height="40" src="https://img.shields.io/badge/-Download_for_Windows-D4FF3A?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iIzBBMEEwQSIgZD0iTTIgNC41IDEwLjUgMy4zdjguMkgyem05LjUtMS4zTDIyIDEuOHY5LjdIMTEuNXpNMiAxMi41aDguNXY4LjJMMiAxOS41em05LjUgMEgyMnY5LjdsLTEwLjUtMS40eiIvPjwvc3ZnPg%3D%3D&logoColor=0A0A0A"></a>
   &nbsp;
-  <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-macOS-arm64.dmg"><img alt="Download for macOS" src="https://img.shields.io/badge/Download_for-macOS-1C1C1C?style=for-the-badge&logo=apple&logoColor=white&labelColor=0A0A0A"></a>
+  <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-macOS-arm64.dmg"><img alt="Download for macOS" height="40" src="https://img.shields.io/badge/-Download_for_macOS-D4FF3A?style=for-the-badge&logo=apple&logoColor=0A0A0A"></a>
 </p>
 
 The buttons download the latest version directly: Windows 10/11 (64-bit) and macOS on Apple silicon. All versions are on the [Releases](https://github.com/vkn-can-code/MUX/releases) page.
