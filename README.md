@@ -29,32 +29,44 @@ MUX is a fast, modern anime desktop app for Windows and macOS: browse what's air
   <a href="https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-macOS-arm64.dmg"><img alt="Download for macOS" height="40" src="https://img.shields.io/badge/-Download_for_macOS-D4FF3A?style=for-the-badge&logo=apple&logoColor=0A0A0A"></a>
 </p>
 
-The buttons download the latest version directly: Windows 10/11 (64-bit) and macOS on Apple silicon. All versions are on the [Releases](https://github.com/vkn-can-code/MUX/releases) page.
+| | Windows | macOS |
+| --- | --- | --- |
+| **File** | `MUX-Windows-Setup.exe` | `MUX-macOS-arm64.dmg` |
+| **Works on** | Windows 10 and 11, 64-bit | macOS on Apple silicon (M1 and later) |
 
-### Windows
+Older versions are on the [Releases](https://github.com/vkn-can-code/MUX/releases) page.
 
-Run `MUX-Windows-Setup.exe`. MUX installs and opens on its own.
+### Install on Windows
 
-MUX isn't code-signed yet, so Windows SmartScreen may warn you the first time. Choose **More info → Run anyway**.
+1. Click **Download for Windows** and open `MUX-Windows-Setup.exe`.
+2. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**. This appears because MUX isn't code-signed yet.
+3. MUX installs and opens on its own, and adds itself to the Start menu.
 
-### macOS
+### Install on macOS
 
-1. Open **MUX-macOS-arm64.dmg** and drag **MUX** onto the **Applications** folder.
-2. Open MUX from Applications. MUX isn't signed with an Apple Developer ID yet, so the first time macOS says it can't verify the app. Click **Done**, then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to MUX.
+1. Click **Download for macOS** and open `MUX-macOS-arm64.dmg`.
+2. Drag **MUX** onto the **Applications** folder in the window that opens.
+3. Open **MUX** from Applications.
+4. The first time, macOS says it can't verify MUX, because the app isn't signed with a paid Apple Developer ID yet. Click **Done**, open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to MUX. Confirm with your password.
 
-   Prefer Terminal? This does the same:
+You only do step 4 once. Updates installed from inside MUX don't ask again.
 
-   ```bash
-   xattr -cr /Applications/MUX.app
-   ```
+<details>
+<summary><strong>Troubleshooting</strong></summary>
 
-You only need step 2 once. Updates installed from inside the app don't need it.
-
-If macOS says **"MUX is damaged and can't be opened"** (version 1.0.0 had a signing bug on Mac), run this once in Terminal, then open MUX:
+**macOS: "MUX is damaged and can't be opened."** Version 1.0.0 had a signing bug on Mac; download the latest version instead. To fix a copy you already installed, run this once in Terminal, then open MUX:
 
 ```bash
 xattr -cr /Applications/MUX.app && codesign --force --deep --sign - /Applications/MUX.app
 ```
+
+**macOS: no "Open Anyway" button.** Run `xattr -cr /Applications/MUX.app` in Terminal, then open MUX.
+
+**macOS on an Intel Mac.** Not supported yet: the download is built for Apple silicon only.
+
+**Windows: the installer closes and nothing happens.** MUX installs to your user folder and opens when it's done; look for MUX in the Start menu.
+
+</details>
 
 ## Updates
 
