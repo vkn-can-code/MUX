@@ -77,7 +77,7 @@ xattr -cr /Applications/MUX.app && codesign --force --deep --sign - /Application
 
 ## Updates
 
-MUX checks GitHub for a new version when it starts and every 6 hours after. When one is available, a card offers **Download and install**; after the download, **Restart to update** relaunches on the new version. You can also check from **Settings → App version**.
+MUX checks GitHub for a new version every time it opens, and every 6 hours while it stays open. When one is available, a card offers **Download and install**; after the download, **Restart to update** relaunches on the new version. You can also check from **Settings → App version**.
 
 On macOS, keep MUX in your Applications folder so it can update itself.
 

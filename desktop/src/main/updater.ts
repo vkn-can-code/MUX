@@ -15,7 +15,7 @@ import type { UpdaterState } from "@/shared/app-update-types";
 /**
  * In-app updates from GitHub Releases.
  *
- * - Checks the latest (non-prerelease) GitHub release every 6 hours.
+ * - Checks the latest (non-prerelease) GitHub release on every launch and every 6 hours.
  * - Windows: Squirrel.Windows (Electron's autoUpdater) pointed at the release's
  *   RELEASES/.nupkg files. Works unsigned.
  * - macOS: Electron's autoUpdater requires a signed app, which Openanime isn't, so
@@ -27,7 +27,8 @@ import type { UpdaterState } from "@/shared/app-update-types";
 
 const GITHUB_REPO = "vkn-can-code/MUX";
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const FIRST_CHECK_DELAY_MS = 30 * 1000;
+/** Every launch checks, a moment after the window has loaded so startup stays fast. */
+const FIRST_CHECK_DELAY_MS = 3 * 1000;
 export const UPDATER_STATE_EVENT = "updater:state";
 
 const execFileAsync = promisify(execFile);
