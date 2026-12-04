@@ -8,6 +8,8 @@ import * as DOWNLOAD_CHANNELS from "./download/download-channels";
 import { addDownloadListeners } from "./download/download-listeners";
 import * as EXTERNAL_CHANNELS from "./external/external-channels";
 import { addExternalEventListeners } from "./external/external-listeners";
+import * as MAL_CHANNELS from "./mal/mal-channels";
+import { addMalListeners } from "./mal/mal-listeners";
 import * as NOTIFICATIONS_CHANNELS from "./notifications/notifications-channels";
 import { addNotificationsListeners } from "./notifications/notifications-listeners";
 import * as PRIVACY_CHANNELS from "./privacy/privacy-channels";
@@ -38,6 +40,7 @@ export function registerListeners() {
   addSkipTimesListeners();
   addNotificationsListeners();
   addProfilesListeners();
+  addMalListeners();
 }
 
 export function unregisterListeners() {
@@ -54,6 +57,7 @@ export function unregisterListeners() {
     ...Object.values(SKIP_TIMES_CHANNELS),
     ...Object.values(NOTIFICATIONS_CHANNELS),
     ...Object.values(PROFILES_CHANNELS),
+    ...Object.values(MAL_CHANNELS),
   ];
 
   allListeners.forEach((channel: string) => {

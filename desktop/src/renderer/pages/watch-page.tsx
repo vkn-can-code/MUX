@@ -242,6 +242,15 @@ export function WatchPage() {
       if (!ctx) return;
       if (!episodeCompleted && anilistSyncedEpisodeRef.current === episodeNumber) return;
 
+      // MyAnimeList (when connected) gets the same progress; it skips by itself
+      // when not signed in.
+      void window.mal.syncProgress({
+        anilistId: ctx.mediaId,
+        episodeNumber,
+        totalEpisodes: ctx.totalEpisodes ?? null,
+        episodeCompleted,
+      });
+
       try {
         const status = await window.anilist.getStatus();
         if (!status.connected) return;

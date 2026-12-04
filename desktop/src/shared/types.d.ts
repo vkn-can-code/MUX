@@ -534,5 +534,6 @@ declare global {
     skipTimes: SkipTimesContext;
     notifications: NotificationsContext;
     profiles: import("./profile-types").ProfilesContext;
+    mal: import("./mal-types").MalContext;
   }
 }

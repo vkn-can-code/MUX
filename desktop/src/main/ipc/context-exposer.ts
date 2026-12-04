@@ -2,6 +2,7 @@ import { exposeAniListContext } from "./anilist/anilist-context";
 import { exposeAppContext } from "./app/app-context";
 import { exposeDownloadContext } from "./download/download-context";
 import { exposeExternalContext } from "./external/external-context";
+import { exposeMalContext } from "./mal/mal-context";
 import { exposeNotificationsContext } from "./notifications/notifications-context";
 import { exposePrivacyContext } from "./privacy/privacy-context";
 import { exposeProfilesContext } from "./profiles/profiles-context";
@@ -24,4 +25,5 @@ export default function exposeContexts() {
   exposeSkipTimesContext();
   exposeNotificationsContext();
   exposeProfilesContext();
+  exposeMalContext();
 }

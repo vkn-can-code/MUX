@@ -2,6 +2,7 @@ import { FolderOpen } from "lucide-react";
 import React, { useCallback, useEffect, useState } from "react";
 
 import { AniListConnectDialog } from "@/renderer/components/anilist-connect-dialog";
+import { MalIntegration } from "@/renderer/components/mal-integration";
 import { ProfilesSection } from "@/renderer/components/profiles-section";
 import { ThemePicker } from "@/renderer/components/theme-picker";
 import { Button } from "@/renderer/components/ui/button";
@@ -629,6 +630,8 @@ export function SettingsPage() {
             </div>
           </div>
         </div>
+
+        <MalIntegration />
 
         <AniListConnectDialog
           open={anilistConnectOpen}
