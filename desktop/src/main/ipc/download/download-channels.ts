@@ -8,3 +8,7 @@ export const DOWNLOAD_GET_SETTINGS_CHANNEL = "download:get-settings";
 export const DOWNLOAD_SET_SETTINGS_CHANNEL = "download:set-settings";
 export const DOWNLOAD_SELECT_DIRECTORY_CHANNEL = "download:select-directory";
 export const DOWNLOAD_PROGRESS_EVENT_CHANNEL = "download:progress-event";
+export const DOWNLOAD_MARK_WATCHED_CHANNEL = "download:mark-watched";
+export const DOWNLOAD_STORAGE_USAGE_CHANNEL = "download:storage-usage";
+export const DOWNLOAD_DELETE_FILES_CHANNEL = "download:delete-files";
+export const DOWNLOAD_LIBRARY_CHANGED_EVENT = "download:library-changed";

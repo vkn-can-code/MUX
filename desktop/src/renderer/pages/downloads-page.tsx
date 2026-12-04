@@ -1,14 +1,8 @@
-import {
-  AlertCircle,
-  Download,
-  FolderOpen,
-  Loader2,
-  Trash2,
-  XCircle,
-} from "lucide-react";
+import { AlertCircle, Download, FolderOpen, Loader2, Trash2, XCircle } from "lucide-react";
 import React, { useEffect, useState } from "react";
 
 import { DownloadLibrary } from "@/renderer/components/download-library";
+import { StorageManager } from "@/renderer/components/storage-manager";
 import { Badge } from "@/renderer/components/ui/badge";
 import { Button } from "@/renderer/components/ui/button";
 import type { DownloadItem } from "@/shared/download-types";
@@ -33,6 +27,8 @@ function formatBytes(bytes?: number): string {
 export function DownloadsPage() {
   const [downloads, setDownloads] = useState<DownloadItem[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Bumped when files are deleted, so the storage view reloads. */
+  const [libraryRevision, setLibraryRevision] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,9 +52,18 @@ export function DownloadsPage() {
       });
     });
 
+    // Files deleted by auto-delete or the storage view: reload the list.
+    const unsubscribeLibrary = window.download.onLibraryChanged(() => {
+      void window.download.getDownloads().then((items) => {
+        if (!cancelled) setDownloads(items);
+      });
+      setLibraryRevision((n) => n + 1);
+    });
+
     return () => {
       cancelled = true;
       unsubscribe();
+      unsubscribeLibrary();
     };
   }, []);
 
@@ -231,6 +236,8 @@ export function DownloadsPage() {
               </div>
             </section>
           )}
+
+          <StorageManager refreshKey={libraryRevision + completedDownloads.length} />
 
           {/* Finished downloads: the offline library, grouped by title. */}
           {completedDownloads.length > 0 && (

@@ -2,6 +2,8 @@ export type DownloadStatus = "queued" | "downloading" | "completed" | "error" | 
 
 export interface DownloadItem {
   id: string;
+  /** Show id (AniList id when known), to match watched episodes. Older items lack it. */
+  showId?: string;
   showTitle: string;
   episodeIndex: number;
   mode: "sub" | "dub";
@@ -19,9 +21,12 @@ export interface DownloadItem {
   error?: string;
   createdAt: number;
   completedAt?: number;
+  /** When the episode passed the watched threshold (for auto-delete). */
+  watchedAt?: number;
 }
 
 export interface StartDownloadParams {
+  showId?: string;
   showTitle: string;
   episodeIndex: number;
   mode: "sub" | "dub";
@@ -39,6 +44,36 @@ export interface StartDownloadParams {
 export interface DownloadSettings {
   defaultDirectory: string;
   askLocation: boolean;
+  /** Delete a downloaded episode once it has been watched. */
+  autoDeleteWatched: boolean;
+  /** Days to keep a watched download before deleting it (0 = right away). */
+  autoDeleteAfterDays: number;
+}
+
+export interface WatchedEpisodeRef {
+  showId?: string | null;
+  showTitle?: string | null;
+  episodeIndex: number;
+}
+
+export interface DownloadStorageShow {
+  showTitle: string;
+  bytes: number;
+  episodes: number;
+  watchedEpisodes: number;
+  /** Ids of this show's downloaded episodes (for delete actions). */
+  ids: string[];
+  watchedIds: string[];
+}
+
+export interface DownloadStorageUsage {
+  directory: string;
+  /** Bytes used by MUX's finished downloads. */
+  usedBytes: number;
+  /** Free space on the download folder's disk, or null if unknown. */
+  freeBytes: number | null;
+  totalDiskBytes: number | null;
+  shows: DownloadStorageShow[];
 }
 
 export interface DownloadContext {
@@ -51,5 +86,11 @@ export interface DownloadContext {
   getSettings: () => Promise<DownloadSettings>;
   setSettings: (settings: Partial<DownloadSettings>) => Promise<DownloadSettings>;
   selectDirectory: () => Promise<string | null>;
+  /** Tell the download manager an episode passed the watched threshold. */
+  markWatched: (ref: WatchedEpisodeRef) => Promise<void>;
+  getStorageUsage: () => Promise<DownloadStorageUsage>;
+  /** Delete downloaded files (and their library entries). */
+  deleteFiles: (ids: string[]) => Promise<number>;
+  onLibraryChanged: (callback: () => void) => () => void;
   onProgress: (callback: (item: DownloadItem) => void) => () => void;
 }

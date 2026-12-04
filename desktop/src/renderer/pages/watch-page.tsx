@@ -321,6 +321,8 @@ export function WatchPage() {
 
   /** `<show>:<episode>` already marked watched (at the threshold), so it's done once. */
   const watchedMarkedRef = useRef<string | null>(null);
+  /** Current show title, read by effects declared above `displayName`. */
+  const displayNameRef = useRef("");
 
   const handleVideoEnded = useCallback(() => {
     void syncHistoryProgress();
@@ -781,6 +783,12 @@ export function WatchPage() {
       watchedMarkedRef.current = key;
       void syncHistoryProgress();
       void syncAniListProgress(currentEpisode, true);
+      // Lets auto-delete clear the downloaded copy of this episode.
+      void window.download.markWatched({
+        showId: episode?.id ? String(episode.id) : null,
+        showTitle: displayNameRef.current,
+        episodeIndex: currentEpisode,
+      });
     };
     video.addEventListener("timeupdate", onTimeUpdate);
     return () => video.removeEventListener("timeupdate", onTimeUpdate);
@@ -1074,6 +1082,7 @@ export function WatchPage() {
     episode.title.romanji ??
     episode.title.native ??
     "Unknown";
+  displayNameRef.current = displayName;
 
   useEffect(() => {
     let cancelled = false;
@@ -1116,6 +1125,7 @@ export function WatchPage() {
     const thumb = episode?.thumbnail ?? showDetails?.coverImage ?? showDetails?.bannerImage ?? null;
 
     await window.download.startDownload({
+      showId: episode?.id ? String(episode.id) : undefined,
       showTitle: displayName,
       episodeIndex: currentEpisode,
       mode: playbackMode,

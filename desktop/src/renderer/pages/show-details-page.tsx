@@ -418,6 +418,7 @@ export function ShowDetailsPage() {
         );
         const quality = pickQuality(res.qualities, opts?.quality);
         await window.download.startDownload({
+          showId: String(details?.id || id),
           showTitle: displayName,
           episodeIndex: Number(episodeNumber),
           mode,

@@ -1,7 +1,7 @@
 import { ChildProcessWithoutNullStreams, spawn } from "child_process";
 import { BrowserWindow, Notification, app, dialog, shell } from "electron";
 import { existsSync, unlinkSync } from "fs";
-import { mkdir, rename } from "fs/promises";
+import { mkdir, rename, rm, stat, statfs } from "fs/promises";
 import path from "path";
 
 import { getElectronUserAgent } from "@/main/electron-user-agent";
@@ -12,10 +12,20 @@ import {
   probeDurationFromHlsPlaylist,
   resolveFfmpegPath,
 } from "@/main/stream-proxy";
-import type { DownloadItem, DownloadSettings, StartDownloadParams } from "@/shared/download-types";
+import type {
+  DownloadItem,
+  DownloadSettings,
+  DownloadStorageShow,
+  DownloadStorageUsage,
+  StartDownloadParams,
+  WatchedEpisodeRef,
+} from "@/shared/download-types";
 import { isHlsPlaylistUrl } from "@/shared/utils/hls-url";
 
-import { DOWNLOAD_PROGRESS_EVENT_CHANNEL } from "./download-channels";
+import {
+  DOWNLOAD_LIBRARY_CHANGED_EVENT,
+  DOWNLOAD_PROGRESS_EVENT_CHANNEL,
+} from "./download-channels";
 
 function sanitizeFilename(name: string): string {
   return name
@@ -66,6 +76,9 @@ class DownloadManager {
 
   constructor() {
     this.loadPersistedDownloads();
+    // Auto-delete sweep: shortly after launch, then hourly.
+    setTimeout(() => void this.cleanupWatched(), 60_000).unref?.();
+    setInterval(() => void this.cleanupWatched(), 60 * 60 * 1000).unref?.();
   }
 
   private loadPersistedDownloads(): void {
@@ -101,9 +114,12 @@ class DownloadManager {
     const defaultDir =
       (appStore.get("download.path") as string) || path.join(app.getPath("downloads"), "OpenAnime");
     const askLocation = (appStore.get("download.askLocation") as boolean) ?? false;
+    const days = Number(appStore.get("download.autoDeleteAfterDays"));
     return {
       defaultDirectory: defaultDir,
       askLocation,
+      autoDeleteWatched: (appStore.get("download.autoDeleteWatched") as boolean) ?? false,
+      autoDeleteAfterDays: Number.isFinite(days) && days >= 0 ? Math.min(days, 365) : 7,
     };
   }
 
@@ -114,7 +130,130 @@ class DownloadManager {
     if (settings.askLocation !== undefined) {
       appStore.set("download.askLocation", settings.askLocation);
     }
-    return this.getSettings();
+    if (settings.autoDeleteWatched !== undefined) {
+      appStore.set("download.autoDeleteWatched", Boolean(settings.autoDeleteWatched));
+    }
+    if (settings.autoDeleteAfterDays !== undefined) {
+      const days = Math.max(
+        0,
+        Math.min(365, Math.round(Number(settings.autoDeleteAfterDays) || 0))
+      );
+      appStore.set("download.autoDeleteAfterDays", days);
+    }
+    const next = this.getSettings();
+    if (settings.autoDeleteWatched || settings.autoDeleteAfterDays !== undefined) {
+      void this.cleanupWatched();
+    }
+    return next;
+  }
+
+  // ---------------- storage manager ----------------
+
+  /** Records that an episode was watched, on every finished download of it. */
+  public markWatched(ref: WatchedEpisodeRef): void {
+    if (!ref || !Number.isFinite(ref.episodeIndex)) return;
+    const title = ref.showTitle?.trim().toLowerCase() || null;
+    let changed = false;
+    for (const item of this.downloads.values()) {
+      if (item.status !== "completed" || item.watchedAt) continue;
+      if (item.episodeIndex !== ref.episodeIndex) continue;
+      const sameShow =
+        (ref.showId && item.showId === ref.showId) ||
+        // Older downloads have no show id, and pages may use different ids for
+        // the same show: the title is the fallback.
+        (title !== null && item.showTitle.trim().toLowerCase() === title);
+      if (!sameShow) continue;
+      item.watchedAt = Date.now();
+      changed = true;
+    }
+    if (changed) {
+      this.persistDownloads();
+      void this.cleanupWatched();
+    }
+  }
+
+  /** Deletes watched downloads older than the keep period, when auto-delete is on. */
+  public async cleanupWatched(): Promise<void> {
+    const { autoDeleteWatched, autoDeleteAfterDays } = this.getSettings();
+    if (!autoDeleteWatched) return;
+    const cutoff = Date.now() - autoDeleteAfterDays * 24 * 60 * 60 * 1000;
+    const due = [...this.downloads.values()]
+      .filter((d) => d.status === "completed" && d.watchedAt && d.watchedAt <= cutoff)
+      .map((d) => d.id);
+    if (due.length > 0) await this.deleteFiles(due);
+  }
+
+  /** Deletes the files of finished downloads and removes them from the library. */
+  public async deleteFiles(ids: string[]): Promise<number> {
+    let deleted = 0;
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const item = this.downloads.get(id);
+      if (!item || item.status === "downloading" || item.status === "queued") continue;
+      try {
+        await rm(item.savePath, { force: true });
+      } catch {
+        continue; // keep the entry if the file couldn't be removed
+      }
+      this.downloads.delete(id);
+      deleted++;
+    }
+    if (deleted > 0) {
+      this.persistDownloads();
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send(DOWNLOAD_LIBRARY_CHANGED_EVENT);
+      }
+    }
+    return deleted;
+  }
+
+  public async getStorageUsage(): Promise<DownloadStorageUsage> {
+    const directory = this.getSettings().defaultDirectory;
+    const byShow = new Map<string, DownloadStorageShow>();
+    let usedBytes = 0;
+    for (const item of this.downloads.values()) {
+      if (item.status !== "completed") continue;
+      let bytes = 0;
+      try {
+        bytes = (await stat(item.savePath)).size;
+      } catch {
+        continue; // file gone: not using space
+      }
+      usedBytes += bytes;
+      const key = item.showTitle;
+      const show = byShow.get(key) ?? {
+        showTitle: key,
+        bytes: 0,
+        episodes: 0,
+        watchedEpisodes: 0,
+        ids: [],
+        watchedIds: [],
+      };
+      show.bytes += bytes;
+      show.episodes += 1;
+      show.ids.push(item.id);
+      if (item.watchedAt) {
+        show.watchedEpisodes += 1;
+        show.watchedIds.push(item.id);
+      }
+      byShow.set(key, show);
+    }
+    let freeBytes: number | null = null;
+    let totalDiskBytes: number | null = null;
+    try {
+      await mkdir(directory, { recursive: true });
+      const fsStats = await statfs(directory);
+      freeBytes = fsStats.bavail * fsStats.bsize;
+      totalDiskBytes = fsStats.blocks * fsStats.bsize;
+    } catch {
+      // unknown
+    }
+    return {
+      directory,
+      usedBytes,
+      freeBytes,
+      totalDiskBytes,
+      shows: [...byShow.values()].sort((a, b) => b.bytes - a.bytes),
+    };
   }
 
   public async selectDirectory(): Promise<string | null> {
@@ -238,6 +377,7 @@ class DownloadManager {
     const downloadId = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const downloadItem: DownloadItem = {
       id: downloadId,
+      showId: typeof params.showId === "string" && params.showId ? params.showId : undefined,
       showTitle: params.showTitle,
       episodeIndex: params.episodeIndex,
       mode: params.mode,

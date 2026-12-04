@@ -1,27 +1,31 @@
 import { ipcMain } from "electron";
 
-import type { DownloadSettings, StartDownloadParams } from "@/shared/download-types";
+import type {
+  DownloadSettings,
+  StartDownloadParams,
+  WatchedEpisodeRef,
+} from "@/shared/download-types";
 
 import {
   DOWNLOAD_CANCEL_CHANNEL,
   DOWNLOAD_CLEAR_CHANNEL,
+  DOWNLOAD_DELETE_FILES_CHANNEL,
   DOWNLOAD_GET_ALL_CHANNEL,
   DOWNLOAD_GET_SETTINGS_CHANNEL,
+  DOWNLOAD_MARK_WATCHED_CHANNEL,
   DOWNLOAD_OPEN_FILE_CHANNEL,
   DOWNLOAD_OPEN_FOLDER_CHANNEL,
   DOWNLOAD_SELECT_DIRECTORY_CHANNEL,
   DOWNLOAD_SET_SETTINGS_CHANNEL,
   DOWNLOAD_START_CHANNEL,
+  DOWNLOAD_STORAGE_USAGE_CHANNEL,
 } from "./download-channels";
 import { downloadManager } from "./download-manager";
 
 export function addDownloadListeners() {
-  ipcMain.handle(
-    DOWNLOAD_START_CHANNEL,
-    (_event, params: StartDownloadParams) => {
-      return downloadManager.startDownload(params);
-    }
-  );
+  ipcMain.handle(DOWNLOAD_START_CHANNEL, (_event, params: StartDownloadParams) => {
+    return downloadManager.startDownload(params);
+  });
 
   ipcMain.handle(DOWNLOAD_CANCEL_CHANNEL, (_event, id: string) => {
     return downloadManager.cancelDownload(id);
@@ -48,14 +52,21 @@ export function addDownloadListeners() {
     return downloadManager.getSettings();
   });
 
-  ipcMain.handle(
-    DOWNLOAD_SET_SETTINGS_CHANNEL,
-    (_event, settings: Partial<DownloadSettings>) => {
-      return downloadManager.setSettings(settings);
-    }
-  );
+  ipcMain.handle(DOWNLOAD_SET_SETTINGS_CHANNEL, (_event, settings: Partial<DownloadSettings>) => {
+    return downloadManager.setSettings(settings);
+  });
 
   ipcMain.handle(DOWNLOAD_SELECT_DIRECTORY_CHANNEL, () => {
     return downloadManager.selectDirectory();
   });
+
+  ipcMain.handle(DOWNLOAD_MARK_WATCHED_CHANNEL, (_event, ref: WatchedEpisodeRef) => {
+    downloadManager.markWatched(ref);
+  });
+
+  ipcMain.handle(DOWNLOAD_STORAGE_USAGE_CHANNEL, () => downloadManager.getStorageUsage());
+
+  ipcMain.handle(DOWNLOAD_DELETE_FILES_CHANNEL, (_event, ids: string[]) =>
+    downloadManager.deleteFiles(ids)
+  );
 }
