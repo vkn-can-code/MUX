@@ -8,9 +8,9 @@ import { VitePlugin } from "@electron-forge/plugin-vite";
 import type { ForgeConfig } from "@electron-forge/shared-types";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import { execFile } from "node:child_process";
-import { createHash, createPrivateKey, sign } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { copyFile, readdir, rename, stat, writeFile } from "node:fs/promises";
+import { copyFile, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
@@ -39,12 +39,38 @@ const isWindows = process.platform === "win32";
  * would refuse to install it).
  */
 async function signFile(filePath: string, keyPem: string): Promise<string> {
-  const hash = createHash("sha256");
-  await pipeline(createReadStream(filePath), hash);
-  const signature = sign(null, hash.digest(), createPrivateKey(keyPem));
+  const signature = sign(null, await sha256File(filePath), createPrivateKey(keyPem));
   const sigPath = `${filePath}.sig`;
   await writeFile(sigPath, signature.toString("base64") + "\n", "utf8");
   return sigPath;
+}
+
+async function sha256File(filePath: string): Promise<Buffer> {
+  const hash = createHash("sha256");
+  await pipeline(createReadStream(filePath), hash);
+  return hash.digest();
+}
+
+/**
+ * Release check: every published file's signature must verify against the public
+ * key built into the app (src/main/update-signature.ts). A mismatched signing
+ * secret would otherwise ship updates that every installed copy refuses.
+ */
+async function verifyReleaseSignatures(artifacts: string[]): Promise<void> {
+  const source = await readFile(path.resolve("src/main/update-signature.ts"), "utf8");
+  const pem = /-----BEGIN PUBLIC KEY-----[\s\S]+?-----END PUBLIC KEY-----/.exec(source)?.[0];
+  if (!pem) throw new Error("[verify] public key not found in src/main/update-signature.ts");
+  const publicKey = createPublicKey(pem);
+  for (const artifact of artifacts) {
+    if (artifact.endsWith(".sig")) continue;
+    const signature = Buffer.from((await readFile(`${artifact}.sig`, "utf8")).trim(), "base64");
+    if (!verify(null, await sha256File(artifact), publicKey, signature)) {
+      throw new Error(`[verify] ${path.basename(artifact)}: signature doesn't match the app's key`);
+    }
+  }
+  console.log(
+    `[verify] ${artifacts.filter((a) => !a.endsWith(".sig")).length} files signed and verified`
+  );
 }
 
 const config: ForgeConfig = {
@@ -217,6 +243,7 @@ const config: ForgeConfig = {
           sigs.push(await signFile(artifact, keyPem));
         }
         result.artifacts.push(...sigs);
+        await verifyReleaseSignatures(result.artifacts);
       }
       return results;
     },
