@@ -52,10 +52,10 @@ jobs:
       # One target failing shouldn't cancel the others.
       fail-fast: false
       matrix:
-        # One Mac job builds Apple silicon and Intel together (macos-15; Mac runners
-        # are scarce, so one job instead of two avoids long queues), Windows x64
-        # and ARM as two jobs on x64 runners.
-        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.platform == 'macos' && '[{"os":"macos-15","arch":"arm64,x64"}]' || github.event_name == 'workflow_dispatch' && inputs.platform == 'windows' && '[{"os":"windows-latest","arch":"x64"},{"os":"windows-latest","arch":"arm64"}]' || '[{"os":"macos-15","arch":"arm64,x64"},{"os":"windows-latest","arch":"x64"},{"os":"windows-latest","arch":"arm64"}]') }}
+        # One Mac job builds Apple silicon and Intel together. It runs on an Intel
+        # Mac runner (macos-15-intel): GitHub's Apple-silicon runners were often
+        # unavailable and jobs got cancelled. Windows x64 and ARM are two jobs.
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.platform == 'macos' && '[{"os":"macos-15-intel","arch":"arm64,x64"}]' || github.event_name == 'workflow_dispatch' && inputs.platform == 'windows' && '[{"os":"windows-latest","arch":"x64"},{"os":"windows-latest","arch":"arm64"}]' || '[{"os":"macos-15-intel","arch":"arm64,x64"},{"os":"windows-latest","arch":"x64"},{"os":"windows-latest","arch":"arm64"}]') }}
 
     env:
       # Which CPU(s) to build for, comma-separated (also picks the bundled ffmpeg).
