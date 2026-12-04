@@ -136,8 +136,9 @@ const config: ForgeConfig = {
           ]);
           await execFileAsync("codesign", ["--verify", "--deep", "--strict", appPath]);
           if (identity) {
-            const { stderr } = await execFileAsync("codesign", ["-dr", "-", appPath]);
-            console.log(`[sign] ${app}: ${stderr.trim().split("\n").pop() ?? ""}`);
+            // The designated requirement is printed on stdout.
+            const { stdout } = await execFileAsync("codesign", ["-dr", "-", appPath]);
+            console.log(`[sign] ${app} (${arch}): ${stdout.trim().split("\n").pop() ?? ""}`);
           }
         }
       }
