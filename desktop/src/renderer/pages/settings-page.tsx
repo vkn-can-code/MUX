@@ -15,7 +15,7 @@ import { Switch } from "@/renderer/components/ui/switch";
 import { UpdateSettingsSection } from "@/renderer/components/update-prompt";
 import { useNotifications } from "@/renderer/hooks/use-notifications";
 import { useOffline } from "@/renderer/hooks/use-offline";
-import { usePlayerPreferences } from "@/renderer/lib/player-preferences";
+import { WATCHED_PERCENT_OPTIONS, usePlayerPreferences } from "@/renderer/lib/player-preferences";
 import type { NotificationSettings } from "@/shared/notification-types";
 import {
   STREAM_PROVIDER_LABELS,
@@ -112,8 +112,7 @@ function OfflineModeSection() {
         <h2 className="text-sm font-medium">Offline mode</h2>
         <p className="text-sm text-muted-foreground">
           Shows only your downloads and saves battery: no network activity, update checks, or
-          animations. You can also turn it on from the screen that appears when you lose
-          connection.
+          animations. You can also turn it on from the screen that appears when you lose connection.
         </p>
       </div>
       <Switch
@@ -156,8 +155,8 @@ function NotificationSettingsSection() {
         <div className="space-y-1 min-w-0">
           <h2 className="text-sm font-medium">Notifications</h2>
           <p className="text-sm text-muted-foreground">
-            MUX checks every 30 minutes while it&apos;s open. New episodes appear under the
-            bell in the titlebar.
+            MUX checks every 30 minutes while it&apos;s open. New episodes appear under the bell in
+            the titlebar.
           </p>
         </div>
         <Button
@@ -603,6 +602,29 @@ export function SettingsPage() {
             />
           </div>
         ))}
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm">Count an episode as watched at</p>
+            <p className="text-xs text-muted-foreground">
+              Updates your history and AniList progress, and marks downloads as watched.
+            </p>
+          </div>
+          <Select
+            value={String(playerPrefs.watchedPercent)}
+            onValueChange={(value) => updatePlayerPrefs({ watchedPercent: Number(value) })}
+          >
+            <SelectTrigger className="h-9 w-[96px] shrink-0" aria-label="Watched threshold">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {WATCHED_PERCENT_OPTIONS.map((pct) => (
+                <SelectItem key={pct} value={String(pct)}>
+                  {pct}%
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </section>
 
       <OfflineModeSection />

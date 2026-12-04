@@ -14,6 +14,11 @@ export interface PlayerPreferences {
   autoplayNext: boolean;
   /** Try other sources automatically when the current one fails to load. */
   autoSwitchSource: boolean;
+  /**
+   * Percent of an episode that counts as watched (history, AniList/MAL progress,
+   * watched downloads). Below 100 so the ending song doesn't have to play out.
+   */
+  watchedPercent: number;
 }
 
 const STORAGE_KEY = "oa:playerPreferences";
@@ -26,7 +31,19 @@ const DEFAULTS: PlayerPreferences = {
   autoSkipOutro: false,
   autoplayNext: true,
   autoSwitchSource: true,
+  watchedPercent: 85,
 };
+
+/** Choices offered in Settings. */
+export const WATCHED_PERCENT_OPTIONS = [70, 75, 80, 85, 90, 95] as const;
+
+/** Fraction (0–1) of an episode that counts as watched, from the saved preference. */
+export function watchedRatio(prefs: PlayerPreferences = readPlayerPreferences()): number {
+  const pct = Number(prefs.watchedPercent);
+  return Number.isFinite(pct) && pct >= 50 && pct <= 100
+    ? pct / 100
+    : DEFAULTS.watchedPercent / 100;
+}
 
 export function readPlayerPreferences(): PlayerPreferences {
   try {

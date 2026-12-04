@@ -10,9 +10,9 @@ import {
 import { WatchVideoPlayerShell } from "@/renderer/components/player/watch-video-player-shell";
 import { Button } from "@/renderer/components/ui/button";
 import { useGoBack } from "@/renderer/hooks/use-go-back";
+import { usePlayerPreferences, watchedRatio } from "@/renderer/lib/player-preferences";
 import type { DownloadItem } from "@/shared/download-types";
 import type { SkipTimeSegment } from "@/shared/skip-times-types";
-import { usePlayerPreferences } from "@/renderer/lib/player-preferences";
 import {
   STREAM_PROVIDER_LABELS,
   type StreamProviderName,
@@ -319,10 +319,16 @@ export function WatchPage() {
     void syncHistoryProgress();
   }, [syncHistoryProgress]);
 
+  /** `<show>:<episode>` already marked watched (at the threshold), so it's done once. */
+  const watchedMarkedRef = useRef<string | null>(null);
+
   const handleVideoEnded = useCallback(() => {
     void syncHistoryProgress();
+    const key = `${episode?.id ?? ""}:${currentEpisode}`;
+    if (watchedMarkedRef.current === key) return;
+    watchedMarkedRef.current = key;
     void syncAniListProgress(currentEpisode, true);
-  }, [syncHistoryProgress, syncAniListProgress, currentEpisode]);
+  }, [syncHistoryProgress, syncAniListProgress, currentEpisode, episode?.id]);
 
   const handleVideoLoadedMetadata = useCallback<React.ReactEventHandler<HTMLVideoElement>>(
     (e) => {
@@ -482,7 +488,6 @@ export function WatchPage() {
           null,
           mode
         );
-        void syncAniListProgress(Number(ep));
       } catch (err) {
         if (activeLoadTokenRef.current !== loadToken) return;
         setError(err instanceof Error ? err.message : "Failed to load stream");
@@ -493,7 +498,7 @@ export function WatchPage() {
         }
       }
     },
-    [episode, clearReconnectTimeout, streamProviderOverride, syncAniListProgress, getSourceEpisode]
+    [episode, clearReconnectTimeout, streamProviderOverride, getSourceEpisode]
   );
 
   useEffect(() => {
@@ -563,10 +568,7 @@ export function WatchPage() {
       next.totalEpisodes = totalEpisodes;
     }
     anilistListRef.current = next;
-    if (playUrl) {
-      void syncAniListProgress(currentEpisode);
-    }
-  }, [showLoading, showDetails, playUrl, currentEpisode, syncAniListProgress]);
+  }, [showLoading, showDetails]);
 
   useEffect(() => {
     if (!episode) return;
@@ -763,6 +765,34 @@ export function WatchPage() {
   }, []);
 
   const [playerPrefs] = usePlayerPreferences();
+
+  // Watched threshold: once playback passes it (85% by default), the episode counts
+  // as watched: history is saved and AniList progress moves on. Done once per episode.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !playUrl) return;
+    const key = `${episode?.id ?? ""}:${currentEpisode}`;
+    const ratio = watchedRatio(playerPrefs);
+    const onTimeUpdate = () => {
+      if (watchedMarkedRef.current === key) return;
+      const duration = video.duration;
+      if (!Number.isFinite(duration) || duration <= 0) return;
+      if (video.currentTime / duration < ratio) return;
+      watchedMarkedRef.current = key;
+      void syncHistoryProgress();
+      void syncAniListProgress(currentEpisode, true);
+    };
+    video.addEventListener("timeupdate", onTimeUpdate);
+    return () => video.removeEventListener("timeupdate", onTimeUpdate);
+  }, [
+    playUrl,
+    streamRevision,
+    currentEpisode,
+    episode?.id,
+    playerPrefs,
+    syncHistoryProgress,
+    syncAniListProgress,
+  ]);
   const enabledSources = useMemo(() => getEnabledStreamProviders(), []);
   const sourceOptions = useMemo(
     () => enabledSources.map((id) => ({ id, label: STREAM_PROVIDER_LABELS[id] })),
@@ -775,8 +805,7 @@ export function WatchPage() {
   }, [currentEpisode, playbackMode]);
 
   const nextSource = useMemo(
-    () =>
-      enabledSources.find((p) => p !== activeSource && !failedSources.includes(p)) ?? null,
+    () => enabledSources.find((p) => p !== activeSource && !failedSources.includes(p)) ?? null,
     [enabledSources, activeSource, failedSources]
   );
 
@@ -1084,11 +1113,7 @@ export function WatchPage() {
     const stream = activeStreamRef.current;
     if (!stream || !playUrl) return;
     const qualityObj = streamQualities.find((q) => q.id === selectedQuality);
-    const thumb =
-      episode?.thumbnail ??
-      showDetails?.coverImage ??
-      showDetails?.bannerImage ??
-      null;
+    const thumb = episode?.thumbnail ?? showDetails?.coverImage ?? showDetails?.bannerImage ?? null;
 
     await window.download.startDownload({
       showTitle: displayName,
@@ -1137,8 +1162,7 @@ export function WatchPage() {
             void handleDownload();
           }}
           isDownloading={
-            downloadItem?.status === "downloading" ||
-            downloadItem?.status === "queued"
+            downloadItem?.status === "downloading" || downloadItem?.status === "queued"
           }
           isDownloaded={downloadItem?.status === "completed"}
           onQualitySelect={onQualitySelect}

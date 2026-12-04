@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
+import { watchedRatio } from "@/renderer/lib/player-preferences";
 import { cn } from "@/renderer/lib/utils";
 
 /** Which dots of the 5x5 MUX "M" are large (the letter) vs small (the field). */
@@ -55,9 +56,6 @@ const TAGLINES = [
 ];
 const TAGLINE_MS = 6000;
 
-/** Same rule as the episode lists: 90% watched counts as finished. */
-const FINISHED_RATIO = 0.9;
-
 /** App version as an episode tag: 1.0.4 -> "S1 · E04", 1.2.0 -> "S1.2 · E00". */
 function toEpisodeTag(version: string): string | null {
   const m = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
@@ -89,8 +87,10 @@ export function AppFooter() {
       .read()
       .then((entries) => {
         if (cancelled) return;
+        // Same rule as the episode lists: the watched threshold from Settings.
+        const finishedAt = watchedRatio();
         const count = entries.filter(
-          (e) => e.totalDurationMs > 0 && e.currentDurationMs / e.totalDurationMs >= FINISHED_RATIO
+          (e) => e.totalDurationMs > 0 && e.currentDurationMs / e.totalDurationMs >= finishedAt
         ).length;
         setFinished(count);
       })

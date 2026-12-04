@@ -48,6 +48,7 @@ import {
   showPathForResolved,
   stripAniListDescription,
 } from "@/renderer/lib/anilist-helpers";
+import { watchedRatio } from "@/renderer/lib/player-preferences";
 import { cn } from "@/renderer/lib/utils";
 import { isStreamProviderEnabled, isStreamProviderName } from "@/shared/stream-providers";
 import type {
@@ -489,8 +490,8 @@ export function ShowDetailsPage() {
   const anilistProgress = details?.anilistListEntry?.progress ?? 0;
   const episodeWatchState = (index: number) => {
     const progress = progressByKey.get(`${activeMode}-${index}`) ?? 0;
-    // 90% counts as watched: the remainder is usually the ending song.
-    return { progress, watched: progress >= 0.9 || index <= anilistProgress };
+    // The watched threshold (Settings, 85% by default): the rest is usually the ending song.
+    return { progress, watched: progress >= watchedRatio() || index <= anilistProgress };
   };
 
   // Seasons in airing order: prequels, this show, sequels.

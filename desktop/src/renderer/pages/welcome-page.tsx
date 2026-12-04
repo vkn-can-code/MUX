@@ -17,6 +17,7 @@ import {
   resolveProviderForAniListMedia,
   showPathForResolved,
 } from "@/renderer/lib/anilist-helpers";
+import { watchedRatio } from "@/renderer/lib/player-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type {
   AniListAiringScheduleItem,
@@ -89,7 +90,7 @@ function ContinueCard({
     0,
     Math.round((entry.totalDurationMs - entry.currentDurationMs) / 60000)
   );
-  const finished = ratio >= 0.9;
+  const finished = ratio >= watchedRatio();
   const status =
     entry.totalDurationMs <= 0
       ? "Not started"
