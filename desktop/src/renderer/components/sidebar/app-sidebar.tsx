@@ -2,6 +2,7 @@ import { Pin, PinOff } from "lucide-react";
 import React, { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 
+import { ProfileSwitcherItem } from "@/renderer/components/profile-switcher";
 import {
   Sidebar,
   SidebarContent,
@@ -195,6 +196,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarMenu>
           <SidebarSeparator className="mx-0 my-1" />
           <SidebarMenu>
+            <ProfileSwitcherItem labelClassName={navLabelClass} />
             <AniListAccountItem />
           </SidebarMenu>
         </SidebarFooter>

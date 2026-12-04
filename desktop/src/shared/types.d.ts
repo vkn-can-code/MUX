@@ -533,5 +533,6 @@ declare global {
     download: DownloadContext;
     skipTimes: SkipTimesContext;
     notifications: NotificationsContext;
+    profiles: import("./profile-types").ProfilesContext;
   }
 }

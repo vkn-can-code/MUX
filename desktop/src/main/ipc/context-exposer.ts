@@ -4,6 +4,7 @@ import { exposeDownloadContext } from "./download/download-context";
 import { exposeExternalContext } from "./external/external-context";
 import { exposeNotificationsContext } from "./notifications/notifications-context";
 import { exposePrivacyContext } from "./privacy/privacy-context";
+import { exposeProfilesContext } from "./profiles/profiles-context";
 import { exposeRecentlyWatchedContext } from "./recently-watched/recently-watched-context";
 import { exposeSkipTimesContext } from "./skip-times/skip-times-context";
 import { exposeStreamProviderContext } from "./stream-provider/stream-provider-context";
@@ -22,4 +23,5 @@ export default function exposeContexts() {
   exposeDownloadContext();
   exposeSkipTimesContext();
   exposeNotificationsContext();
+  exposeProfilesContext();
 }

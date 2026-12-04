@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { BrowserWindow, app, dialog, ipcMain } from "electron";
 import fs from "fs";
 import path from "path";
 
 import { isIncognitoEnabled } from "@/main/ipc/privacy/privacy-store";
+import { historyFileName } from "@/main/profile-store";
 import type { HistoryEntry, HistoryTransferResult } from "@/shared/types";
 
 import {
@@ -15,10 +16,9 @@ import {
   RECENTLY_WATCHED_UPSERT_SYNC_CHANNEL,
 } from "./recently-watched-channels";
 
-const FILENAME = "watch-history.json";
-
+/** Each profile has its own history file (see profile-store.ts). */
 function getFilePath(): string {
-  return path.join(app.getPath("userData"), FILENAME);
+  return path.join(app.getPath("userData"), historyFileName());
 }
 
 function isValidHistoryEntry(x: unknown): x is HistoryEntry {

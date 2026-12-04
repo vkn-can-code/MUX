@@ -12,6 +12,8 @@ import * as NOTIFICATIONS_CHANNELS from "./notifications/notifications-channels"
 import { addNotificationsListeners } from "./notifications/notifications-listeners";
 import * as PRIVACY_CHANNELS from "./privacy/privacy-channels";
 import { addPrivacyListeners } from "./privacy/privacy-listeners";
+import * as PROFILES_CHANNELS from "./profiles/profiles-channels";
+import { addProfilesListeners } from "./profiles/profiles-listeners";
 import * as RECENTLY_WATCHED_CHANNELS from "./recently-watched/recently-watched-channels";
 import { addRecentlyWatchedListeners } from "./recently-watched/recently-watched-listeners";
 import * as SKIP_TIMES_CHANNELS from "./skip-times/skip-times-channels";
@@ -35,6 +37,7 @@ export function registerListeners() {
   addDownloadListeners();
   addSkipTimesListeners();
   addNotificationsListeners();
+  addProfilesListeners();
 }
 
 export function unregisterListeners() {
@@ -50,6 +53,7 @@ export function unregisterListeners() {
     ...Object.values(DOWNLOAD_CHANNELS),
     ...Object.values(SKIP_TIMES_CHANNELS),
     ...Object.values(NOTIFICATIONS_CHANNELS),
+    ...Object.values(PROFILES_CHANNELS),
   ];
 
   allListeners.forEach((channel: string) => {

@@ -2,6 +2,7 @@ import { FolderOpen } from "lucide-react";
 import React, { useCallback, useEffect, useState } from "react";
 
 import { AniListConnectDialog } from "@/renderer/components/anilist-connect-dialog";
+import { ProfilesSection } from "@/renderer/components/profiles-section";
 import { ThemePicker } from "@/renderer/components/theme-picker";
 import { Button } from "@/renderer/components/ui/button";
 import {
@@ -726,6 +727,8 @@ export function SettingsPage() {
           </Select>
         </div>
       </section>
+
+      <ProfilesSection />
 
       <SubtitleSettingsSection />
 

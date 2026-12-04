@@ -6,6 +6,7 @@ import {
   postAniListAuthedGraphql,
 } from "@/main/ipc/anilist/anilist-authed-api";
 import { getStoredAniListAccessToken } from "@/main/ipc/anilist/anilist-oauth";
+import { profileKey } from "@/main/profile-store";
 import { appStore } from "@/main/store";
 import type {
   AppNotification,
@@ -99,7 +100,7 @@ export function setNotificationSettings(
 }
 
 export function getFollows(): FollowedShow[] {
-  const raw = appStore.get(FOLLOWS_KEY);
+  const raw = appStore.get(profileKey(FOLLOWS_KEY));
   return Array.isArray(raw) ? (raw as FollowedShow[]) : [];
 }
 
@@ -107,7 +108,7 @@ export function followShow(show: Omit<FollowedShow, "followedAt">): FollowedShow
   if (!Number.isInteger(show.anilistId) || show.anilistId <= 0) return getFollows();
   const rest = getFollows().filter((f) => f.anilistId !== show.anilistId);
   const next = [{ ...show, followedAt: Date.now() }, ...rest];
-  appStore.set(FOLLOWS_KEY, next);
+  appStore.set(profileKey(FOLLOWS_KEY), next);
   broadcast();
   // Check soon so a just-followed airing show gets its baseline recorded.
   setTimeout(() => void checkForNewEpisodes(), 5000);
@@ -116,26 +117,26 @@ export function followShow(show: Omit<FollowedShow, "followedAt">): FollowedShow
 
 export function unfollowShow(anilistId: number): FollowedShow[] {
   const next = getFollows().filter((f) => f.anilistId !== anilistId);
-  appStore.set(FOLLOWS_KEY, next);
+  appStore.set(profileKey(FOLLOWS_KEY), next);
   broadcast();
   return next;
 }
 
 export function getNotifications(): AppNotification[] {
-  const raw = appStore.get(ITEMS_KEY);
+  const raw = appStore.get(profileKey(ITEMS_KEY));
   return Array.isArray(raw) ? (raw as AppNotification[]) : [];
 }
 
 export function markNotificationsRead(ids?: string[]): AppNotification[] {
   const set = ids ? new Set(ids) : null;
   const next = getNotifications().map((n) => (!set || set.has(n.id) ? { ...n, read: true } : n));
-  appStore.set(ITEMS_KEY, next);
+  appStore.set(profileKey(ITEMS_KEY), next);
   broadcast();
   return next;
 }
 
 export function clearNotifications(): AppNotification[] {
-  appStore.set(ITEMS_KEY, []);
+  appStore.set(profileKey(ITEMS_KEY), []);
   broadcast();
   return [];
 }
@@ -222,7 +223,8 @@ export async function checkForNewEpisodes(): Promise<void> {
     }
     if (sources.length === 0) return;
 
-    const lastSeen = (appStore.get(LAST_SEEN_KEY) as Record<string, number> | undefined) ?? {};
+    const lastSeen =
+      (appStore.get(profileKey(LAST_SEEN_KEY)) as Record<string, number> | undefined) ?? {};
     const nextSeen: Record<string, number> = { ...lastSeen };
     const fresh: AppNotification[] = [];
 
@@ -248,11 +250,11 @@ export async function checkForNewEpisodes(): Promise<void> {
         read: false,
       });
     }
-    appStore.set(LAST_SEEN_KEY, nextSeen);
+    appStore.set(profileKey(LAST_SEEN_KEY), nextSeen);
     if (fresh.length === 0) return;
 
     const existing = getNotifications().filter((n) => !fresh.some((f) => f.id === n.id));
-    appStore.set(ITEMS_KEY, [...fresh, ...existing].slice(0, MAX_ITEMS));
+    appStore.set(profileKey(ITEMS_KEY), [...fresh, ...existing].slice(0, MAX_ITEMS));
     broadcast();
 
     if (settings.desktop && Notification.isSupported()) {

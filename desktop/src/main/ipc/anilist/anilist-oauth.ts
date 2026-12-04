@@ -1,5 +1,6 @@
 import { app, safeStorage, shell } from "electron";
 
+import { profileKey } from "@/main/profile-store";
 import { appStore } from "@/main/store";
 import type { AniListIntegrationStatus } from "@/shared/types";
 
@@ -44,7 +45,7 @@ export function parseAccessTokenFromUrl(url: string): string | null {
 }
 
 export function getStoredAniListAccessToken(): string | null {
-  const value = appStore.get(ANILIST_ACCESS_TOKEN_STORE_KEY);
+  const value = appStore.get(profileKey(ANILIST_ACCESS_TOKEN_STORE_KEY));
   const stored = typeof value === "string" ? value : undefined;
   if (stored && stored.length > 0) {
     try {
@@ -63,11 +64,11 @@ export function saveAniListAccessToken(token: string): void {
   const payload = safeStorage.isEncryptionAvailable()
     ? safeStorage.encryptString(token).toString("base64")
     : token;
-  appStore.set(ANILIST_ACCESS_TOKEN_STORE_KEY, payload);
+  appStore.set(profileKey(ANILIST_ACCESS_TOKEN_STORE_KEY), payload);
 }
 
 export function clearAniListAccessToken(): void {
-  appStore.delete(ANILIST_ACCESS_TOKEN_STORE_KEY);
+  appStore.delete(profileKey(ANILIST_ACCESS_TOKEN_STORE_KEY));
   clearAniListViewerIdCache();
 }
 
