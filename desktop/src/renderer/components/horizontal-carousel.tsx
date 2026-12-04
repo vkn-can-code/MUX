@@ -70,38 +70,51 @@ export function HorizontalCarousel({ items, children, pageSize = 6 }: Horizontal
   }, [updateScrollState, itemCount]);
 
   return (
-    <div className="relative">
+    <div className="oa-shelf relative">
       <div className="relative w-full">
         <div
           ref={scrollRef}
           onScroll={updateScrollState}
+          data-more-left={canScrollLeft}
+          data-more-right={canScrollRight}
           className="oa-carousel flex gap-3 overflow-x-auto pb-2 scroll-smooth px-8 scrollbar-none -mx-8"
         >
           {items ? items.map((item) => <ShowCard key={item.id} item={item} />) : children}
         </div>
 
-        {canScrollLeft && (
-          <button
-            type="button"
-            aria-label="Scroll left"
-            onClick={() => scrollByPage("left")}
-            className="absolute left-2 top-[calc(50%)] -translate-y-1/2 z-10 inline-flex h-12 w-8 items-center justify-center rounded-md bg-background/80 border border-border shadow-sm backdrop-blur hover:bg-background transition-colors"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
+        {/* Always mounted so they fade in and out instead of popping. */}
+        <button
+          type="button"
+          aria-label="Scroll left"
+          aria-hidden={!canScrollLeft}
+          tabIndex={canScrollLeft ? 0 : -1}
+          data-shown={canScrollLeft}
+          onClick={() => scrollByPage("left")}
+          className="oa-shelf-arrow absolute left-2 top-[calc(50%)] -translate-y-1/2 z-10 inline-flex h-12 w-8 items-center justify-center rounded-md bg-background/80 border border-border shadow-sm backdrop-blur hover:bg-background"
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        </button>
 
-        {canScrollRight && (
-          <button
-            type="button"
-            aria-label="Scroll right"
-            onClick={() => scrollByPage("right")}
-            className="absolute right-2 top-[calc(50%)] -translate-y-1/2 z-10 inline-flex h-12 w-8 items-center justify-center rounded-md bg-background/80 border border-border shadow-sm backdrop-blur hover:bg-background transition-colors"
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
+        <button
+          type="button"
+          aria-label="Scroll right"
+          aria-hidden={!canScrollRight}
+          tabIndex={canScrollRight ? 0 : -1}
+          data-shown={canScrollRight}
+          onClick={() => scrollByPage("right")}
+          className="oa-shelf-arrow absolute right-2 top-[calc(50%)] -translate-y-1/2 z-10 inline-flex h-12 w-8 items-center justify-center rounded-md bg-background/80 border border-border shadow-sm backdrop-blur hover:bg-background"
+        >
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
+      {canScrollLeft || canScrollRight ? (
+        <div
+          aria-hidden
+          className="oa-shelf-track mx-auto mt-1 h-[3px] w-24 overflow-hidden rounded-full bg-foreground/10"
+        >
+          <div className="oa-shelf-progress h-full w-full rounded-full bg-primary" />
+        </div>
+      ) : null}
     </div>
   );
 }

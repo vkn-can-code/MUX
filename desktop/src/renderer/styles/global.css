@@ -1091,15 +1091,63 @@ h2,
 }
 
 /*
- * Horizontal shelves: cards ease in at the edge they scroll in from and out at
- * the edge they leave by. Scroll-driven (no JS, no scroll listeners); Chromium
- * runs it on the compositor, and it only touches transform and opacity. Cards
- * fully in view are untouched.
+ * Horizontal shelves. All CSS: no scroll listeners run per frame, and only
+ * transform, opacity and masks change, which Chromium composites on the GPU.
+ * - Cards snap to a clean edge when a scroll ends.
+ * - The edges fade out while there's more to scroll that way.
+ * - Cards ease in (scale, fade, slight turn) across the edge they scroll in
+ *   from, and out across the edge they leave by. Cards fully in view are untouched.
+ * - A small bar under the shelf tracks the scroll position.
+ * Reduced motion keeps snapping and the fades, without the card motion.
  */
+.oa-carousel {
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 2rem;
+  overscroll-behavior-x: contain;
+  scroll-timeline: --oa-shelf inline;
+  --fade-l: 0rem;
+  --fade-r: 0rem;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-l),
+    #000 calc(100% - var(--fade-r)),
+    transparent
+  );
+}
+.oa-carousel[data-more-left="true"] {
+  --fade-l: 3rem;
+}
+.oa-carousel[data-more-right="true"] {
+  --fade-r: 3rem;
+}
+.oa-carousel > * {
+  scroll-snap-align: start;
+}
+.oa-shelf {
+  timeline-scope: --oa-shelf;
+}
+.oa-shelf-arrow {
+  transition:
+    opacity 200ms ease,
+    transform 200ms ease,
+    background-color 150ms ease;
+}
+.oa-shelf-arrow[data-shown="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+.oa-shelf-arrow:active {
+  transform: translateY(-50%) scale(0.92);
+}
+.oa-shelf-progress {
+  transform-origin: left;
+  transform: scaleX(0.15);
+}
 @keyframes oa-card-enter {
   from {
-    opacity: 0.25;
-    transform: perspective(900px) translate3d(1.25rem, 0, 0) rotateY(-14deg) scale(0.92);
+    opacity: 0.15;
+    transform: perspective(1000px) translate3d(1.5rem, 0, 0) rotateY(-10deg) scale(0.88);
   }
   to {
     opacity: 1;
@@ -1112,21 +1160,42 @@ h2,
     transform: none;
   }
   to {
-    opacity: 0.25;
-    transform: perspective(900px) translate3d(-1.25rem, 0, 0) rotateY(14deg) scale(0.92);
+    opacity: 0.15;
+    transform: perspective(1000px) translate3d(-1.5rem, 0, 0) rotateY(10deg) scale(0.88);
+  }
+}
+@keyframes oa-shelf-progress {
+  from {
+    transform: scaleX(0.15);
+  }
+  to {
+    transform: scaleX(1);
   }
 }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .oa-carousel > * {
       animation:
-        oa-card-enter linear both,
-        oa-card-leave linear both;
-      animation-timeline: view(inline), view(inline);
+        oa-card-enter cubic-bezier(0.2, 0.7, 0.3, 1) both,
+        oa-card-leave cubic-bezier(0.7, 0, 0.8, 0.3) both;
+      /* Inset to the faded gutters, so cards resting inside the shelf stay still. */
+      animation-timeline: view(inline 1.5rem), view(inline 1.5rem);
       animation-range:
         entry 0% entry 100%,
         exit 0% exit 100%;
     }
+  }
+  .oa-shelf-progress {
+    animation: oa-shelf-progress linear both;
+    animation-timeline: --oa-shelf;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .oa-carousel {
+    scroll-behavior: auto;
+  }
+  .oa-shelf-arrow {
+    transition: none;
   }
 }
 
