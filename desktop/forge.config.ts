@@ -8,12 +8,31 @@ import { VitePlugin } from "@electron-forge/plugin-vite";
 import type { ForgeConfig } from "@electron-forge/shared-types";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import { execFile } from "node:child_process";
-import { readdir, rename } from "node:fs/promises";
+import { createHash, createPrivateKey, sign } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 const isWindows = process.platform === "win32";
+
+/**
+ * Update signing. The private Ed25519 key comes from MUX_UPDATE_SIGNING_KEY (PEM,
+ * a GitHub Actions secret). Every installer/update file X gets X.sig: base64 of
+ * the signature over X's SHA-256 digest (checked by src/main/update-signature.ts).
+ * CI refuses to build without the key, so no unsigned release goes out (the app
+ * would refuse to install it).
+ */
+async function signFile(filePath: string, keyPem: string): Promise<string> {
+  const hash = createHash("sha256");
+  await pipeline(createReadStream(filePath), hash);
+  const signature = sign(null, hash.digest(), createPrivateKey(keyPem));
+  const sigPath = `${filePath}.sig`;
+  await writeFile(sigPath, signature.toString("base64") + "\n", "utf8");
+  return sigPath;
+}
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -40,21 +59,24 @@ const config: ForgeConfig = {
   rebuildConfig: {},
   makers: [
     // Fixed installer name so README buttons can link to releases/latest/download/.
-    new MakerSquirrel({ setupExe: "MUX-Windows-Setup.exe" }),
+    // x64 keeps its original name (old releases and README links use it).
+    new MakerSquirrel((arch) => ({
+      setupExe: arch === "arm64" ? "MUX-Windows-arm64-Setup.exe" : "MUX-Windows-Setup.exe",
+    })),
     // macOS: the zip is what the in-app updater downloads; the dmg is the
     // drag-to-Applications installer for first installs (fixed name for the
     // README button; CI builds on Apple silicon).
     new MakerZIP({}, ["darwin"]),
     new MakerDMG(
-      {
-        name: "MUX-macOS-arm64",
+      (arch) => ({
+        name: `MUX-macOS-${arch}`,
         format: "ULFO",
         icon: "./public/icon.icns",
         iconSize: 96,
         additionalDMGOptions: {
           window: { size: { width: 540, height: 380 } },
         },
-      },
+      }),
       ["darwin"]
     ),
     new MakerRpm({}),
@@ -85,18 +107,60 @@ const config: ForgeConfig = {
      */
     postMake: async (_config, results) => {
       for (const result of results) {
-        if (result.platform !== "darwin") continue;
-        result.artifacts = await Promise.all(
-          result.artifacts.map(async (artifact) => {
-            if (!artifact.endsWith(".zip")) return artifact;
-            const renamed = path.join(
-              path.dirname(artifact),
-              `MUX-macOS-darwin-${result.arch}.zip`
-            );
-            await rename(artifact, renamed);
-            return renamed;
-          })
-        );
+        if (result.platform === "darwin") {
+          result.artifacts = await Promise.all(
+            result.artifacts.map(async (artifact) => {
+              if (!artifact.endsWith(".zip")) return artifact;
+              const renamed = path.join(
+                path.dirname(artifact),
+                `MUX-macOS-darwin-${result.arch}.zip`
+              );
+              await rename(artifact, renamed);
+              return renamed;
+            })
+          );
+        }
+        /**
+         * Windows ARM: Squirrel names its files like the x64 build (RELEASES,
+         * Openanime-<v>-full.nupkg), which would collide in the GitHub release.
+         * Upload them as RELEASES-arm64 and MUX-Windows-arm64-<v>-full.nupkg; the
+         * in-app updater downloads them and restores the names Squirrel expects.
+         * RELEASES-arm64 keeps its content, so it still names the original nupkg.
+         */
+        if (result.platform === "win32" && result.arch === "arm64") {
+          const version = String((result.packageJSON as { version?: string }).version);
+          result.artifacts = await Promise.all(
+            result.artifacts.map(async (artifact) => {
+              const base = path.basename(artifact);
+              let next: string | null = null;
+              if (base === "RELEASES") next = "RELEASES-arm64";
+              else if (base.endsWith("-full.nupkg"))
+                next = `MUX-Windows-arm64-${version}-full.nupkg`;
+              if (!next) return artifact;
+              const renamed = path.join(path.dirname(artifact), next);
+              await rename(artifact, renamed);
+              return renamed;
+            })
+          );
+        }
+      }
+
+      // Sign every file that gets published.
+      const keyPem = process.env.MUX_UPDATE_SIGNING_KEY?.trim();
+      if (!keyPem) {
+        if (process.env.GITHUB_ACTIONS) {
+          throw new Error("MUX_UPDATE_SIGNING_KEY is not set: refusing to build unsigned updates.");
+        }
+        console.warn("[sign] MUX_UPDATE_SIGNING_KEY not set: local build is unsigned.");
+        return results;
+      }
+      for (const result of results) {
+        const sigs: string[] = [];
+        for (const artifact of result.artifacts) {
+          if (artifact.endsWith(".sig")) continue;
+          sigs.push(await signFile(artifact, keyPem));
+        }
+        result.artifacts.push(...sigs);
       }
       return results;
     },

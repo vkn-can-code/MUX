@@ -36,10 +36,12 @@ Downloads of the latest version:
   <img alt="macOS downloads, latest version" src="https://img.shields.io/github/downloads/vkn-can-code/MUX/latest/MUX-macOS-arm64.dmg?label=macOS&color=1C1C1C&labelColor=0A0A0A&logo=apple&logoColor=F5F5F0">
 </p>
 
-| | Windows | macOS |
+| | File | Works on |
 | --- | --- | --- |
-| **File** | `MUX-Windows-Setup.exe` | `MUX-macOS-arm64.dmg` |
-| **Works on** | Windows 10 and 11, 64-bit | macOS on Apple silicon (M1 and later) |
+| **Windows** | `MUX-Windows-Setup.exe` | Windows 10 and 11, 64-bit (Intel/AMD) |
+| **Windows ARM** | [`MUX-Windows-arm64-Setup.exe`](https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-Windows-arm64-Setup.exe) | Windows 11 on ARM (Snapdragon) |
+| **macOS** | `MUX-macOS-arm64.dmg` | Macs with Apple silicon (M1 and later) |
+| **macOS Intel** | [`MUX-macOS-x64.dmg`](https://github.com/vkn-can-code/MUX/releases/latest/download/MUX-macOS-x64.dmg) | Intel Macs |
 
 Older versions are on the [Releases](https://github.com/vkn-can-code/MUX/releases) page.
 
@@ -69,7 +71,7 @@ xattr -cr /Applications/MUX.app && codesign --force --deep --sign - /Application
 
 **macOS: no "Open Anyway" button.** Run `xattr -cr /Applications/MUX.app` in Terminal, then open MUX.
 
-**macOS on an Intel Mac.** Not supported yet: the download is built for Apple silicon only.
+**macOS on an Intel Mac.** Download `MUX-macOS-x64.dmg` from the table above (from version 1.1.0).
 
 **Windows: the installer closes and nothing happens.** MUX installs to your user folder and opens when it's done; look for MUX in the Start menu.
 
@@ -80,6 +82,8 @@ xattr -cr /Applications/MUX.app && codesign --force --deep --sign - /Application
 MUX checks GitHub for a new version every time it opens, every hour while it stays open, and when you switch back to it. When one is available, a card offers **Download and install**; after the download, **Restart to update** relaunches on the new version. You can also check from **Settings → App version**.
 
 On macOS, keep MUX in your Applications folder so it can update itself.
+
+Updates are signed. Each release file comes with a `.sig` signature made with a key only the MUX maintainer holds. MUX checks it before installing and refuses an update that's unsigned or altered.
 
 ## Build from source
 
@@ -102,7 +106,7 @@ With npm 11, install scripts are blocked by default. If `npm start` says Electro
    git tag v1.0.1 && git push origin v1.0.1
    ```
 
-2. GitHub Actions builds Windows and macOS and publishes them to a **prerelease**.
+2. GitHub Actions builds Windows (x64 and ARM) and macOS (Apple silicon and Intel), signs the update files with the `MUX_UPDATE_SIGNING_KEY` secret, and publishes them to a **prerelease**.
 3. Check the release, then mark it **Set as the latest release**. Installed apps only update to the latest (non-prerelease) release.
 
 ## Credits

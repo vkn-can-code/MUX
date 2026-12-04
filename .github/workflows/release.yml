@@ -25,12 +25,18 @@ jobs:
       contents: write
 
     strategy:
-      # One platform failing shouldn't cancel the other's build.
+      # One target failing shouldn't cancel the others.
       fail-fast: false
       matrix:
-        # MUX ships for Windows and macOS. macos-15 (Apple silicon) instead of
-        # macos-latest: the latest pool often has no free runners.
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.platform == 'macos' && '["macos-15"]' || github.event_name == 'workflow_dispatch' && inputs.platform == 'windows' && '["windows-latest"]' || '["macos-15", "windows-latest"]') }}
+        # Apple silicon + Intel Macs (both built on macos-15, Apple silicon:
+        # macos-latest often has no free runners), Windows x64 + ARM (both on x64).
+        include: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.platform == 'macos' && '[{"os":"macos-15","arch":"arm64"},{"os":"macos-15","arch":"x64"}]' || github.event_name == 'workflow_dispatch' && inputs.platform == 'windows' && '[{"os":"windows-latest","arch":"x64"},{"os":"windows-latest","arch":"arm64"}]' || '[{"os":"macos-15","arch":"arm64"},{"os":"macos-15","arch":"x64"},{"os":"windows-latest","arch":"x64"},{"os":"windows-latest","arch":"arm64"}]') }}
+
+    env:
+      # Which CPU to build for (also picks the bundled ffmpeg).
+      MUX_TARGET_ARCH: ${{ matrix.arch }}
+      # Ed25519 key that signs the update files; builds refuse to run without it.
+      MUX_UPDATE_SIGNING_KEY: ${{ secrets.MUX_UPDATE_SIGNING_KEY }}
 
     steps:
       - name: Check out Git repository
@@ -60,7 +66,7 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            npm run publish && exit 0
+            npm run publish -- --arch="$MUX_TARGET_ARCH" && exit 0
             echo "::warning::Publish attempt $attempt failed, retrying in 20s"
             sleep 20
           done
@@ -73,7 +79,7 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            npm run make && exit 0
+            npm run make -- --arch="$MUX_TARGET_ARCH" && exit 0
             echo "::warning::Build attempt $attempt failed, retrying in 20s"
             sleep 20
           done
@@ -84,12 +90,13 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && !inputs.publish
         uses: actions/upload-artifact@v4
         with:
-          name: MUX-${{ runner.os }}
+          name: MUX-${{ runner.os }}-${{ matrix.arch }}
           path: |
             desktop/out/make/**/*.exe
             desktop/out/make/**/*.dmg
             desktop/out/make/**/*.zip
             desktop/out/make/**/*.nupkg
-            desktop/out/make/**/RELEASES
+            desktop/out/make/**/RELEASES*
+            desktop/out/make/**/*.sig
           if-no-files-found: error
           retention-days: 14

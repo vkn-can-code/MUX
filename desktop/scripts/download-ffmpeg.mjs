@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * Downloads a pinned ffmpeg static build for this platform into desktop/bin/.
  * Packaged builds still ship the binary via Electron Forge extraResource.
@@ -51,11 +52,22 @@ const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 const binDir = path.join(desktopRoot, "bin");
 const stampPath = path.join(binDir, ".ffmpeg-version");
 
+/**
+ * Build target. MUX_TARGET_ARCH overrides the machine's arch for cross builds
+ * (CI builds Intel Macs on Apple silicon, and Windows ARM on x64).
+ */
 function platformKey() {
-  const arch = process.arch === "arm64" || process.arch === "x64" ? process.arch : null;
+  const wanted = process.env.MUX_TARGET_ARCH || process.arch;
+  const arch = wanted === "arm64" || wanted === "x64" ? wanted : null;
   if (!arch) return null;
   return `${process.platform}-${arch}`;
 }
+
+/**
+ * Targets without their own pinned build. ffmpeg-static has no Windows ARM
+ * build; Windows 11 on ARM runs the x64 one through its built-in emulation.
+ */
+const FALLBACKS = { "win32-arm64": "win32-x64" };
 
 async function sha256File(filePath) {
   const hash = createHash("sha256");
@@ -82,7 +94,8 @@ async function download(url, destPath) {
 }
 
 async function main() {
-  const key = platformKey();
+  const target = platformKey();
+  const key = target && !BUILDS[target] ? (FALLBACKS[target] ?? target) : target;
   const build = key ? BUILDS[key] : undefined;
   if (!key || !build) {
     throw new Error(

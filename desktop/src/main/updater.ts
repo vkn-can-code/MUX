@@ -1,7 +1,17 @@
 import { BrowserWindow, app, autoUpdater, shell } from "electron";
 import { execFile, spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
-import { access, constants, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import {
+  access,
+  constants,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -10,6 +20,7 @@ import { coerce, gt, valid } from "semver";
 
 import { getElectronUserAgent } from "@/main/electron-user-agent";
 import { log } from "@/main/logger";
+import { verifyUpdateFile } from "@/main/update-signature";
 import type { UpdaterState } from "@/shared/app-update-types";
 
 /**
@@ -17,8 +28,11 @@ import type { UpdaterState } from "@/shared/app-update-types";
  *
  * - Checks the latest (non-prerelease) GitHub release on every launch, every hour, and
  *   when the window regains focus after 15 minutes, so a new release shows up soon.
- * - Windows: Squirrel.Windows (Electron's autoUpdater) pointed at the release's
- *   RELEASES/.nupkg files. Works unsigned.
+ * - Every update file is signed with the owner's Ed25519 key (see update-signature.ts).
+ *   MUX downloads the files itself, verifies each signature, and refuses to install
+ *   anything missing a valid one.
+ * - Windows: the verified RELEASES/.nupkg go into a local folder that Squirrel.Windows
+ *   (Electron's autoUpdater) installs from. Windows ARM uses its own -arm64 files.
  * - macOS: Electron's autoUpdater requires a signed app, which Openanime isn't, so
  *   we download the release .zip, unpack it with ditto, and after quitting a small
  *   script swaps the new bundle in (with rollback) and relaunches. Files downloaded
@@ -246,6 +260,73 @@ export async function checkForUpdates(): Promise<UpdaterState> {
 
 // ---------------- download ----------------
 
+function releaseFileUrl(release: LatestRelease, name: string): string {
+  return `https://github.com/${GITHUB_REPO}/releases/download/${encodeURIComponent(release.tag)}/${encodeURIComponent(name)}`;
+}
+
+/** Downloads a release file to `destPath`, reporting progress when `report` is set. */
+async function downloadFile(
+  url: string,
+  destPath: string,
+  report?: { version: string; expectedSize?: number }
+): Promise<void> {
+  const res = await fetch(url, { headers: { "User-Agent": getElectronUserAgent() } });
+  if (!res.ok || !res.body) throw new Error(`Download failed (${res.status})`);
+  const total = Number(res.headers.get("content-length")) || report?.expectedSize || 0;
+  let received = 0;
+  let lastSent = 0;
+  const body = Readable.fromWeb(res.body as import("node:stream/web").ReadableStream);
+  if (report) {
+    body.on("data", (chunk: Buffer) => {
+      received += chunk.length;
+      const now = Date.now();
+      // Throttle progress events to ~4/s.
+      if (now - lastSent > 250) {
+        lastSent = now;
+        setState({
+          status: "downloading",
+          version: report.version,
+          percent: total ? Math.min(99, Math.round((received / total) * 100)) : null,
+        });
+      }
+    });
+  }
+  await pipeline(body, createWriteStream(destPath));
+  if (total && (await stat(destPath)).size !== total) throw new Error("Download was incomplete.");
+}
+
+/**
+ * Checks `filePath` against the release's `<assetName>.sig`. Throws (so nothing is
+ * installed) when the signature is missing or doesn't match the MUX key.
+ */
+async function requireValidSignature(
+  release: LatestRelease,
+  assetName: string,
+  filePath: string
+): Promise<void> {
+  let signature = "";
+  try {
+    const res = await fetch(releaseFileUrl(release, `${assetName}.sig`), {
+      headers: { "User-Agent": getElectronUserAgent() },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (res.ok) signature = (await res.text()).trim();
+  } catch {
+    // treated as missing below
+  }
+  if (!signature) {
+    throw new Error(
+      "This update isn't signed, so MUX won't install it. Get it from the release page."
+    );
+  }
+  if (!(await verifyUpdateFile(filePath, signature))) {
+    throw new Error(
+      "This update's signature doesn't match, so MUX won't install it. Get it from the release page."
+    );
+  }
+  log.info("[updater] signature ok", assetName);
+}
+
 async function downloadMac(release: LatestRelease): Promise<void> {
   const asset = macAsset();
   if (!asset) throw new Error("No macOS download in this release.");
@@ -254,29 +335,12 @@ async function downloadMac(release: LatestRelease): Promise<void> {
   await mkdir(dir, { recursive: true });
   const zipPath = path.join(dir, asset.name);
 
-  const res = await fetch(asset.browser_download_url, {
-    headers: { "User-Agent": getElectronUserAgent() },
+  await downloadFile(asset.browser_download_url, zipPath, {
+    version: release.version,
+    expectedSize: asset.size,
   });
-  if (!res.ok || !res.body) throw new Error(`Download failed (${res.status})`);
-  const total = Number(res.headers.get("content-length")) || asset.size || 0;
-  let received = 0;
-  let lastSent = 0;
-  const body = Readable.fromWeb(res.body as import("node:stream/web").ReadableStream);
-  body.on("data", (chunk: Buffer) => {
-    received += chunk.length;
-    const now = Date.now();
-    // Throttle progress events to ~4/s.
-    if (now - lastSent > 250) {
-      lastSent = now;
-      setState({
-        status: "downloading",
-        version: release.version,
-        percent: total ? Math.min(99, Math.round((received / total) * 100)) : null,
-      });
-    }
-  });
-  await pipeline(body, createWriteStream(zipPath));
-  if (total && (await stat(zipPath)).size !== total) throw new Error("Download was incomplete.");
+  setState({ status: "downloading", version: release.version, percent: 100, phase: "Verifying" });
+  await requireValidSignature(release, asset.name, zipPath);
 
   setState({ status: "downloading", version: release.version, percent: 100, phase: "Preparing" });
   const extractDir = path.join(dir, "app");
@@ -309,7 +373,50 @@ async function downloadMac(release: LatestRelease): Promise<void> {
   await rm(zipPath, { force: true });
 }
 
-function downloadWindows(release: LatestRelease): Promise<void> {
+/**
+ * Windows: download RELEASES and the full .nupkg, verify both signatures, then let
+ * Squirrel install from that local folder (so it only ever sees verified files).
+ */
+async function downloadWindows(release: LatestRelease): Promise<void> {
+  const arm = process.arch === "arm64";
+  const dir = path.join(app.getPath("temp"), "openanime-update", `win-${release.version}`);
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+
+  const releasesAsset = arm ? "RELEASES-arm64" : "RELEASES";
+  const releasesPath = path.join(dir, "RELEASES");
+  await downloadFile(releaseFileUrl(release, releasesAsset), releasesPath);
+  await requireValidSignature(release, releasesAsset, releasesPath);
+
+  // RELEASES lines: "<SHA1> <file name> <size>". Take the full package.
+  const entry = (await readFile(releasesPath, "utf8"))
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .replace(/^\uFEFF/, "")
+        .trim()
+        .split(/\s+/)
+    )
+    .find((parts) => parts.length === 3 && /-full\.nupkg$/i.test(parts[1] ?? ""));
+  const packageName = entry?.[1];
+  if (!packageName || !/^[\w.-]+$/.test(packageName)) {
+    throw new Error("The update's file list is unreadable.");
+  }
+  // x64 files keep Squirrel's names; ARM files are renamed in the release (see forge.config.ts).
+  const packageAsset = arm ? `MUX-Windows-arm64-${release.version}-full.nupkg` : packageName;
+  const downloadPath = path.join(dir, `${packageName}.download`);
+  await downloadFile(releaseFileUrl(release, packageAsset), downloadPath, {
+    version: release.version,
+    expectedSize: Number(entry?.[2]) || undefined,
+  });
+  setState({ status: "downloading", version: release.version, percent: 100, phase: "Verifying" });
+  await requireValidSignature(release, packageAsset, downloadPath);
+  await rename(downloadPath, path.join(dir, packageName));
+
+  await installFromSquirrelFeed(release, dir);
+}
+
+function installFromSquirrelFeed(release: LatestRelease, feedDir: string): Promise<void> {
   return new Promise((resolve, reject) => {
     if (!windowsListenersAdded) {
       windowsListenersAdded = true;
@@ -325,10 +432,8 @@ function downloadWindows(release: LatestRelease): Promise<void> {
     autoUpdater.once("update-not-available", () =>
       reject(new Error("The update files aren't in the release yet."))
     );
-    // Squirrel reads RELEASES and the .nupkg straight from the GitHub release.
-    autoUpdater.setFeedURL({
-      url: `https://github.com/${GITHUB_REPO}/releases/download/${release.tag}`,
-    });
+    // Squirrel reads the verified RELEASES and .nupkg from the local folder.
+    autoUpdater.setFeedURL({ url: feedDir });
     autoUpdater.checkForUpdates();
   });
 }
