@@ -24,6 +24,7 @@ import {
   ANILIST_GET_STATUS_CHANNEL,
   ANILIST_OPEN_PIN_AUTH_CHANNEL,
   ANILIST_POPULAR_SEASON_CHANNEL,
+  ANILIST_RECOMMENDATIONS_CHANNEL,
   ANILIST_SAVE_LIST_ENTRY_CHANNEL,
   ANILIST_SEARCH_CHANNEL,
   ANILIST_SHOW_DETAILS_CHANNEL,
@@ -43,6 +44,8 @@ export function exposeAniListContext() {
       ipcRenderer.invoke(ANILIST_POPULAR_SEASON_CHANNEL) as Promise<AniListShowDetails[]>,
     getTrendingSeason: () =>
       ipcRenderer.invoke(ANILIST_TRENDING_SEASON_CHANNEL) as Promise<AniListShowDetails[]>,
+    getRecommendations: (mediaId: number) =>
+      ipcRenderer.invoke(ANILIST_RECOMMENDATIONS_CHANNEL, mediaId) as Promise<AniListShowDetails[]>,
     getAiringSchedule: (fromSec: number, toSec: number) =>
       ipcRenderer.invoke(ANILIST_AIRING_SCHEDULE_CHANNEL, fromSec, toSec) as Promise<
         AniListAiringScheduleItem[]

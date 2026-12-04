@@ -4,6 +4,9 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { FallbackImage } from "@/renderer/components/fallback-image";
 import { HomeHeroCarousel } from "@/renderer/components/home-hero-carousel";
+import { BecauseYouWatched } from "@/renderer/components/home/because-you-watched";
+import { OnAirTimeline } from "@/renderer/components/home/on-air-rail";
+import { TopTenList } from "@/renderer/components/home/top-ten-list";
 import { HorizontalCarousel } from "@/renderer/components/horizontal-carousel";
 import { PinnedIssuesBanner } from "@/renderer/components/pinned-issues-banner";
 import { Skeleton } from "@/renderer/components/ui/skeleton";
@@ -12,8 +15,6 @@ import { useResumeHistoryEntry } from "@/renderer/hooks/use-resume-history-entry
 import { useWelcomeRecentlyUploaded } from "@/renderer/hooks/use-welcome-recent-uploads";
 import { useWelcomeRecentlyWatched } from "@/renderer/hooks/use-welcome-recently-watched";
 import {
-  anilistCoverUrl,
-  anilistMediaTitle,
   resolveProviderForAniListMedia,
   showPathForResolved,
 } from "@/renderer/lib/anilist-helpers";
@@ -27,7 +28,6 @@ import type {
 } from "@/shared/types";
 
 const RECENT_PAGE_SIZE = 18;
-const AIRING_STRIP_LIMIT = 14;
 
 function SectionHeader({
   title,
@@ -46,6 +46,23 @@ function SectionHeader({
         >
           {action.label}
           <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+/** Smaller header for the side rail panels. */
+function RailHeader({ title, action }: { title: string; action?: { label: string; to: string } }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-border/70 px-4 pb-3 pt-4">
+      <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+      {action ? (
+        <Link
+          to={action.to}
+          className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+        >
+          {action.label}
         </Link>
       ) : null}
     </div>
@@ -191,7 +208,7 @@ function NewEpisodeLead({
       type="button"
       onClick={onOpen}
       aria-label={`Play ${title}, episode ${episode.index}${episode.mode === "dub" ? ", dub" : ""}`}
-      className="group relative isolate flex h-full min-h-[18rem] w-full overflow-hidden rounded-2xl text-left ring-1 ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="oa-lead group relative isolate flex h-full min-h-[18rem] w-full overflow-hidden rounded-2xl text-left ring-1 ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <span aria-hidden className="absolute inset-0 -z-10">
         {episode.thumbnail ? (
@@ -207,8 +224,8 @@ function NewEpisodeLead({
         <span className="absolute inset-0 bg-gradient-to-tr from-background via-background/85 to-background/20" />
       </span>
 
-      <span className="flex w-full items-end gap-5 p-5">
-        <span className="relative aspect-[2/3] w-28 shrink-0 overflow-hidden rounded-xl bg-muted shadow-2xl shadow-black/50 ring-1 ring-white/10 xl:w-32">
+      <span className="oa-lead-body flex w-full items-end gap-5 p-5">
+        <span className="oa-lead-poster relative aspect-[2/3] w-28 shrink-0 overflow-hidden rounded-xl bg-muted shadow-2xl shadow-black/50 ring-1 ring-white/10 xl:w-32">
           <FallbackImage
             sources={[episode.thumbnail]}
             loading="lazy"
@@ -237,7 +254,7 @@ function NewEpisodeLead({
           <span className="flex flex-col">
             <span className="text-xs text-foreground/55">Episode</span>
             {/* Static gradient fill: painted once, no animation. */}
-            <span className="bg-gradient-to-b from-foreground to-foreground/35 bg-clip-text text-[5.5rem] font-black leading-[0.85] tracking-tighter tabular-nums text-transparent">
+            <span className="oa-lead-num bg-gradient-to-b from-foreground to-foreground/35 bg-clip-text text-[5.5rem] font-black leading-[0.85] tracking-tighter tabular-nums text-transparent">
               {episode.index}
             </span>
           </span>
@@ -339,60 +356,7 @@ function useAiringToday() {
     };
   }, []);
 
-  return useMemo(() => {
-    if (!items) return null;
-    const now = Date.now() / 1000;
-    const upcoming = items.filter((i) => i.airingAt > now);
-    const aired = items.filter((i) => i.airingAt <= now).reverse();
-    return [...upcoming, ...aired].slice(0, AIRING_STRIP_LIMIT);
-  }, [items]);
-}
-
-function AiringChip({
-  item,
-  opening,
-  onOpen,
-}: {
-  item: AniListAiringScheduleItem;
-  opening: boolean;
-  onOpen: () => void;
-}) {
-  const aired = item.airingAt * 1000 <= Date.now();
-  const time = new Date(item.airingAt * 1000).toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  return (
-    <button
-      type="button"
-      data-carousel-item
-      onClick={onOpen}
-      disabled={opening}
-      className={cn(
-        "group flex w-64 shrink-0 items-center gap-3 rounded-xl border border-border bg-card/40 p-2 text-left transition-colors hover:border-primary/60 hover:bg-accent disabled:cursor-wait",
-        aired && "opacity-70 hover:opacity-100"
-      )}
-    >
-      <span className="h-14 w-10 shrink-0 overflow-hidden rounded-md bg-muted">
-        <FallbackImage
-          sources={[anilistCoverUrl(item.media), item.media.coverImage?.large]}
-          loading="lazy"
-          className="h-full w-full object-cover"
-        />
-      </span>
-      <span className="flex min-w-0 flex-col">
-        <span
-          className={cn("text-xs tabular-nums", aired ? "text-muted-foreground" : "text-primary")}
-        >
-          {opening ? "Opening..." : aired ? `Aired ${time}` : time}
-        </span>
-        <span className="line-clamp-1 text-sm font-medium group-hover:text-primary">
-          {anilistMediaTitle(item.media)}
-        </span>
-        <span className="text-xs text-muted-foreground">Episode {item.episode}</span>
-      </span>
-    </button>
-  );
+  return items;
 }
 
 /** Season's most popular shows (AniList, cached in the main process with the hero). */
@@ -413,74 +377,6 @@ function useTopThisSeason(limit = 10) {
     };
   }, [limit]);
   return shows;
-}
-
-/**
- * Ranked card for the Top 10 grid. The numeral sits in a fixed-width slot, right
- * aligned, so every poster starts at the same x in its cell whatever the digits;
- * the poster overlaps the numeral's edge like a printed chart.
- */
-function TopRankCard({
-  show,
-  rank,
-  opening,
-  onOpen,
-}: {
-  show: AniListShowDetails;
-  rank: number;
-  opening: boolean;
-  onOpen: () => void;
-}) {
-  const title =
-    show.title?.english ?? show.title?.userPreferred ?? show.title?.romaji ?? "Untitled";
-  const score = show.averageScore ? (show.averageScore / 10).toFixed(1) : null;
-  const tint = show.coverImage?.color ?? "hsl(var(--primary))";
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      disabled={opening}
-      aria-label={`Number ${rank}: ${title}`}
-      className="group flex w-full min-w-0 items-end text-left focus-visible:outline-none disabled:cursor-wait"
-      style={{ ["--rank-tint" as string]: tint }}
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "w-[4.5rem] shrink-0 select-none text-right font-black leading-[0.78] tracking-tighter text-transparent transition-[-webkit-text-stroke-color] duration-300 xl:w-20",
-          "[-webkit-text-stroke:2px_hsl(var(--foreground)/0.28)] group-hover:[-webkit-text-stroke-color:var(--rank-tint)] group-focus-visible:[-webkit-text-stroke-color:var(--rank-tint)]",
-          // Two digits are condensed so "10" fits the same slot as "1".
-          rank >= 10
-            ? "text-[5.5rem] tracking-[-0.12em] xl:text-[6.25rem]"
-            : "text-[7.5rem] xl:text-[8.5rem]"
-        )}
-      >
-        {rank}
-      </span>
-      <span className="relative -ml-3 min-w-0 flex-1">
-        <span className="relative block aspect-[2/3] overflow-hidden rounded-xl bg-muted shadow-xl shadow-black/40 ring-1 ring-white/10 transition-transform duration-300 ease-out group-hover:-translate-y-1.5 group-focus-visible:-translate-y-1.5 group-focus-visible:ring-2 group-focus-visible:ring-primary motion-reduce:transition-none">
-          <FallbackImage
-            sources={[show.coverImage?.extraLarge, show.coverImage?.large]}
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-cover"
-          />
-          {opening ? (
-            <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-xs text-white">
-              Opening...
-            </span>
-          ) : null}
-        </span>
-        <span className="mt-2 line-clamp-1 text-sm font-medium group-hover:text-primary">
-          {title}
-        </span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {[score ? `${score} rating` : null, show.genres?.[0]].filter(Boolean).join(", ") ||
-            "\u00a0"}
-        </span>
-      </span>
-    </button>
-  );
 }
 
 export function WelcomePage() {
@@ -591,190 +487,169 @@ export function WelcomePage() {
       {pinnedIssues.length > 0 ? <PinnedIssuesBanner issues={pinnedIssues} /> : null}
       <HomeHeroCarousel onTintChange={setTint} />
 
-      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-10 px-8 pb-12 pt-2 md:px-12">
-        {recentlyWatchedLoading || recentlyWatched.length > 0 ? (
-          <section className="flex flex-col gap-4" aria-label="Continue watching">
-            <SectionHeader
-              title="Continue watching"
-              action={{ label: "History", to: "/history" }}
-            />
-            {recentlyWatchedLoading ? (
-              <RowSkeleton className="aspect-video w-80" count={4} />
-            ) : (
-              <HorizontalCarousel pageSize={3}>
-                {recentlyWatched.map((entry) => (
-                  <ContinueCard
-                    key={entry.id}
-                    entry={entry}
-                    onResume={() => resumeHistoryEntry(entry)}
-                    onRemove={() => void removeShow(entry)}
-                  />
-                ))}
-              </HorizontalCarousel>
-            )}
-          </section>
-        ) : null}
-
-        {airingToday == null || airingToday.length > 0 ? (
-          <section className="flex flex-col gap-4" aria-label="Airing today">
-            <SectionHeader
-              title="Airing today"
-              action={{ label: "Full schedule", to: "/schedule" }}
-            />
-            {airingToday == null ? (
-              <RowSkeleton className="h-[72px] w-64" count={5} />
-            ) : (
-              <HorizontalCarousel pageSize={3}>
-                {airingToday.map((item) => (
-                  <AiringChip
-                    key={item.id}
-                    item={item}
-                    opening={openingAiringId === item.id}
-                    onOpen={() => void openAiring(item)}
-                  />
-                ))}
-              </HorizontalCarousel>
-            )}
-          </section>
-        ) : null}
-
-        <section className="flex flex-col gap-4" aria-label="New episodes">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-4">
-              <h2 className="text-xl font-semibold tracking-tight">New episodes</h2>
-              {/* Only offer the filter when both kinds are present. */}
-              {episodeCounts.sub > 0 && episodeCounts.dub > 0 ? (
-                <div
-                  role="tablist"
-                  aria-label="Filter new episodes"
-                  className="flex rounded-full border border-border p-0.5 text-xs"
-                >
-                  {(["all", "sub", "dub"] as const).map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      role="tab"
-                      aria-selected={episodeFilter === key}
-                      onClick={() => {
-                        setEpisodeFilter(key);
-                        setShowAllUploads(false);
-                      }}
-                      className={cn(
-                        "rounded-full px-3 py-1 transition-colors",
-                        episodeFilter === key
-                          ? "bg-foreground text-background"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {key === "all" ? "All" : key === "sub" ? "Sub" : "Dub"}
-                      <span className="ml-1 tabular-nums opacity-60">{episodeCounts[key]}</span>
-                    </button>
+      {/*
+        Main column (what to watch) beside a rail of today's broadcasts and the
+        season chart. On narrower windows the rail drops under the column.
+      */}
+      <div className="mx-auto grid w-full max-w-[1680px] gap-x-10 gap-y-12 px-8 pb-12 pt-2 md:px-12 min-[1180px]:grid-cols-[minmax(0,1fr)_20rem] min-[1500px]:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="oa-home-main flex min-w-0 flex-col gap-12">
+          {recentlyWatchedLoading || recentlyWatched.length > 0 ? (
+            <section className="flex flex-col gap-4" aria-label="Continue watching">
+              <SectionHeader
+                title="Continue watching"
+                action={{ label: "History", to: "/history" }}
+              />
+              {recentlyWatchedLoading ? (
+                <RowSkeleton className="aspect-video w-80" count={4} />
+              ) : (
+                <HorizontalCarousel pageSize={3}>
+                  {recentlyWatched.map((entry) => (
+                    <ContinueCard
+                      key={entry.id}
+                      entry={entry}
+                      onResume={() => resumeHistoryEntry(entry)}
+                      onRemove={() => void removeShow(entry)}
+                    />
                   ))}
-                </div>
-              ) : null}
-            </div>
-            <Link
-              to="/search"
-              className="group inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Search
-              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-            </Link>
-          </div>
-          {recentUploadsLoading ? (
-            <div className="grid gap-4 lg:grid-cols-[minmax(20rem,0.9fr)_2fr]" aria-busy="true">
-              <Skeleton className="h-[17rem] rounded-2xl" />
-              <div className="grid gap-x-4 gap-y-1 md:grid-cols-2">
-                {Array.from({ length: BOARD_PREVIEW }, (_, i) => (
-                  <Skeleton key={i} className="h-20 rounded-xl" />
-                ))}
-              </div>
-            </div>
-          ) : visibleUploads.length > 0 ? (
-            <div className="grid gap-4 lg:grid-cols-[minmax(20rem,0.9fr)_2fr]">
-              {leadUpload ? (
-                <NewEpisodeLead
-                  episode={leadUpload}
-                  watching={watchingShowIds.has(leadUpload.providerId)}
-                  onOpen={() => openRecentAnime(leadUpload)}
-                />
-              ) : null}
-              <div className="flex flex-col gap-1 rounded-2xl bg-card/40 p-2 ring-1 ring-border/60">
-                <ul className="grid gap-x-2 gap-y-0.5 md:grid-cols-2">
-                  {(showAllUploads ? boardUploads : boardUploads.slice(0, BOARD_PREVIEW)).map(
-                    (episode, i) => (
-                      <NewEpisodeRow
-                        key={episodeKeyOf(episode)}
-                        episode={episode}
-                        watching={watchingShowIds.has(episode.providerId)}
-                        onOpen={() => openRecentAnime(episode)}
-                        // Rows added by "Show all" fade in, so the expansion is visible.
-                        className={cn(
-                          i >= BOARD_PREVIEW &&
-                            "animate-in fade-in-0 slide-in-from-top-1 duration-300 motion-reduce:animate-none"
-                        )}
-                      />
-                    )
-                  )}
-                </ul>
-                {boardUploads.length > BOARD_PREVIEW ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllUploads((v) => !v)}
-                    aria-expanded={showAllUploads}
-                    className="mx-2 mb-1 mt-1 self-stretch rounded-xl border border-dashed border-border py-2 text-sm text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+                </HorizontalCarousel>
+              )}
+            </section>
+          ) : null}
+
+          <section className="flex flex-col gap-4" aria-label="New episodes">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-4">
+                <h2 className="text-xl font-semibold tracking-tight">New episodes</h2>
+                {/* Only offer the filter when both kinds are present. */}
+                {episodeCounts.sub > 0 && episodeCounts.dub > 0 ? (
+                  <div
+                    role="tablist"
+                    aria-label="Filter new episodes"
+                    className="flex rounded-full border border-border p-0.5 text-xs"
                   >
-                    {showAllUploads
-                      ? "Show fewer"
-                      : `Show all ${boardUploads.length + (leadUpload ? 1 : 0)} episodes`}
-                  </button>
+                    {(["all", "sub", "dub"] as const).map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={episodeFilter === key}
+                        onClick={() => {
+                          setEpisodeFilter(key);
+                          setShowAllUploads(false);
+                        }}
+                        className={cn(
+                          "rounded-full px-3 py-1 transition-colors",
+                          episodeFilter === key
+                            ? "bg-foreground text-background"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {key === "all" ? "All" : key === "sub" ? "Sub" : "Dub"}
+                        <span className="ml-1 tabular-nums opacity-60">{episodeCounts[key]}</span>
+                      </button>
+                    ))}
+                  </div>
                 ) : null}
               </div>
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {recentUploads.length > 0
-                ? "Nothing in this filter right now."
-                : "No new episodes right now. Try another source in Settings."}
-            </p>
-          )}
-        </section>
-
-        {topThisSeason == null || topThisSeason.length > 0 ? (
-          <section className="flex flex-col gap-4" aria-label="Top 10 this season">
-            <SectionHeader
-              title="Top 10 this season"
-              action={{ label: "Schedule", to: "/schedule" }}
-            />
-            {topThisSeason == null ? (
-              <div
-                className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-5"
-                aria-busy="true"
+              <Link
+                to="/search"
+                className="group inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
-                {Array.from({ length: 10 }, (_, i) => (
-                  <Skeleton
-                    key={i}
-                    className="ml-[3.75rem] aspect-[2/3] rounded-xl xl:ml-[4.25rem]"
+                Search
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            </div>
+            {recentUploadsLoading ? (
+              <div className="oa-newep-grid grid gap-4" aria-busy="true">
+                <Skeleton className="h-[17rem] rounded-2xl" />
+                <div className="oa-newep-list grid gap-x-4 gap-y-1">
+                  {Array.from({ length: BOARD_PREVIEW }, (_, i) => (
+                    <Skeleton key={i} className="h-20 rounded-xl" />
+                  ))}
+                </div>
+              </div>
+            ) : visibleUploads.length > 0 ? (
+              <div className="oa-newep-grid grid gap-4">
+                {leadUpload ? (
+                  <NewEpisodeLead
+                    episode={leadUpload}
+                    watching={watchingShowIds.has(leadUpload.providerId)}
+                    onOpen={() => openRecentAnime(leadUpload)}
                   />
-                ))}
+                ) : null}
+                <div className="flex flex-col gap-1 rounded-2xl bg-card/40 p-2 ring-1 ring-border/60">
+                  <ul className="oa-newep-list grid gap-x-2 gap-y-0.5">
+                    {(showAllUploads ? boardUploads : boardUploads.slice(0, BOARD_PREVIEW)).map(
+                      (episode, i) => (
+                        <NewEpisodeRow
+                          key={episodeKeyOf(episode)}
+                          episode={episode}
+                          watching={watchingShowIds.has(episode.providerId)}
+                          onOpen={() => openRecentAnime(episode)}
+                          // Rows added by "Show all" fade in, so the expansion is visible.
+                          className={cn(
+                            i >= BOARD_PREVIEW &&
+                              "animate-in fade-in-0 slide-in-from-top-1 duration-300 motion-reduce:animate-none"
+                          )}
+                        />
+                      )
+                    )}
+                  </ul>
+                  {boardUploads.length > BOARD_PREVIEW ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllUploads((v) => !v)}
+                      aria-expanded={showAllUploads}
+                      className="mx-2 mb-1 mt-1 self-stretch rounded-xl border border-dashed border-border py-2 text-sm text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+                    >
+                      {showAllUploads
+                        ? "Show fewer"
+                        : `Show all ${boardUploads.length + (leadUpload ? 1 : 0)} episodes`}
+                    </button>
+                  ) : null}
+                </div>
               </div>
             ) : (
-              // Fixed grid: 5 across x 2 rows on wide screens, so the whole chart is visible.
-              <ol className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
-                {topThisSeason.map((show, i) => (
-                  <li key={show.id} className="min-w-0">
-                    <TopRankCard
-                      show={show}
-                      rank={i + 1}
-                      opening={openingTopId === show.id}
-                      onOpen={() => void openTop(show)}
-                    />
-                  </li>
-                ))}
-              </ol>
+              <p className="text-sm text-muted-foreground">
+                {recentUploads.length > 0
+                  ? "Nothing in this filter right now."
+                  : "No new episodes right now. Try another source in Settings."}
+              </p>
             )}
           </section>
-        ) : null}
+
+          <BecauseYouWatched
+            recentlyWatched={recentlyWatched}
+            openingId={openingTopId}
+            onOpen={(show) => void openTop(show)}
+          />
+        </div>
+
+        <aside
+          aria-label="Today and this season"
+          className="grid min-w-0 content-start items-start gap-6 md:grid-cols-2 min-[1180px]:sticky min-[1180px]:top-4 min-[1180px]:grid-cols-1 min-[1180px]:self-start"
+        >
+          {airingToday == null || airingToday.length > 0 ? (
+            <section aria-label="On air today" className="oa-rail-panel">
+              <RailHeader title="On air today" action={{ label: "Schedule", to: "/schedule" }} />
+              <OnAirTimeline
+                items={airingToday}
+                openingId={openingAiringId}
+                onOpen={(item) => void openAiring(item)}
+              />
+            </section>
+          ) : null}
+          {topThisSeason == null || topThisSeason.length > 0 ? (
+            <section aria-label="Top 10 this season" className="oa-rail-panel">
+              <RailHeader title="Top 10 this season" />
+              <TopTenList
+                shows={topThisSeason}
+                openingId={openingTopId}
+                onOpen={(show) => void openTop(show)}
+              />
+            </section>
+          ) : null}
+        </aside>
       </div>
     </div>
   );

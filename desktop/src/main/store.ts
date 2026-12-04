@@ -11,6 +11,11 @@ import path from "node:path";
  * touches the data folder, and it doesn't depend on import order elsewhere.
  */
 app.setPath("userData", path.join(app.getPath("appData"), "Openanime"));
+// Development only: MUX_DEV_USER_DATA gives the dev app its own data folder, so it
+// can run next to an installed MUX without sharing its data or single-instance lock.
+if (!app.isPackaged && process.env.MUX_DEV_USER_DATA) {
+  app.setPath("userData", process.env.MUX_DEV_USER_DATA);
+}
 
 interface AppStoreSchema {
   "anilist.accessToken"?: string;
