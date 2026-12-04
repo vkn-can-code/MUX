@@ -295,6 +295,12 @@ class DownloadManager {
   }
 
   /** Paths come from the page: act only on files MUX itself downloaded. */
+  /** A finished download by id (for the in-app player). */
+  public getCompleted(id: string): DownloadItem | null {
+    const item = this.downloads.get(id);
+    return item && item.status === "completed" ? item : null;
+  }
+
   private isKnownDownload(savePath: string | undefined): savePath is string {
     if (!savePath) return false;
     for (const item of this.downloads.values()) {

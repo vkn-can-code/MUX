@@ -1,41 +1,169 @@
-import { Button } from "@/renderer/components/ui/button";
-import { ArrowLeft } from "lucide-react";
-import React from "react";
-import { Link, useLocation } from "react-router-dom";
+import { ArrowLeft, Loader2, SkipForward } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
+import { VideoJsReactPlayer } from "@/renderer/components/player/videojs-react-player";
+import { Button } from "@/renderer/components/ui/button";
+import { readOfflineProgress, saveOfflineProgress } from "@/renderer/lib/offline-progress";
+import { usePlayerPreferences, watchedRatio } from "@/renderer/lib/player-preferences";
+import { readShowPlaybackPrefs, updateShowPlaybackPrefs } from "@/renderer/lib/show-playback-prefs";
+import type { DownloadItem } from "@/shared/download-types";
+
+/**
+ * Offline player: plays a downloaded episode in MUX's player (mux-media://),
+ * resumes where it left off and offers the next downloaded episode.
+ */
 export function PlayerPage() {
-  const location = useLocation();
-  const state = location.state as { playUrl?: string; title?: string } | null;
-  const playUrl = state?.playUrl ?? "";
-  const title = state?.title ?? "Episode";
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const downloadId = params.get("download") ?? "";
+  const [downloads, setDownloads] = useState<DownloadItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [prefs] = usePlayerPreferences();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const markedRef = useRef(false);
+
+  useEffect(() => {
+    void window.download.getDownloads().then((items) => {
+      setDownloads(items.filter((d) => d.status === "completed"));
+    });
+  }, []);
+
+  const item = downloads?.find((d) => d.id === downloadId) ?? null;
+  const next = useMemo(() => {
+    if (!item || !downloads) return null;
+    const siblings = downloads
+      .filter((d) => d.showTitle === item.showTitle && d.episodeIndex > item.episodeIndex)
+      .sort(
+        (a, b) =>
+          a.episodeIndex - b.episodeIndex ||
+          Number(b.mode === item.mode) - Number(a.mode === item.mode)
+      );
+    return siblings[0] ?? null;
+  }, [item, downloads]);
+
+  const showKey = item ? (item.showId ?? `title:${item.showTitle.toLowerCase()}`) : null;
+
+  useEffect(() => {
+    markedRef.current = false;
+    setError(null);
+  }, [downloadId]);
+
+  // Resume, remembered speed/volume, saved position and the watched mark.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !item) return;
+    const ratio = watchedRatio(prefs);
+    let lastSaved = 0;
+    const onLoaded = () => {
+      const saved = readOfflineProgress()[item.id];
+      if (saved && saved.t > 5 && saved.t / saved.d < 0.95) video.currentTime = saved.t;
+      const show = readShowPlaybackPrefs(showKey);
+      if (show.speed != null) video.playbackRate = show.speed;
+      if (show.volume != null) video.volume = show.volume;
+    };
+    const save = () => saveOfflineProgress(item.id, video.currentTime, video.duration);
+    const onTime = () => {
+      const now = Date.now();
+      if (now - lastSaved > 5000) {
+        lastSaved = now;
+        save();
+      }
+      if (!markedRef.current && video.duration > 0 && video.currentTime / video.duration >= ratio) {
+        markedRef.current = true;
+        void window.download.markWatched({
+          showId: item.showId ?? null,
+          showTitle: item.showTitle,
+          episodeIndex: item.episodeIndex,
+        });
+      }
+    };
+    const onRate = () => updateShowPlaybackPrefs(showKey, { speed: video.playbackRate });
+    const onVolume = () => updateShowPlaybackPrefs(showKey, { volume: video.volume });
+    video.addEventListener("loadedmetadata", onLoaded);
+    video.addEventListener("timeupdate", onTime);
+    video.addEventListener("pause", save);
+    video.addEventListener("ratechange", onRate);
+    video.addEventListener("volumechange", onVolume);
+    if (video.readyState >= 1) onLoaded();
+    return () => {
+      save();
+      video.removeEventListener("loadedmetadata", onLoaded);
+      video.removeEventListener("timeupdate", onTime);
+      video.removeEventListener("pause", save);
+      video.removeEventListener("ratechange", onRate);
+      video.removeEventListener("volumechange", onVolume);
+    };
+  }, [item, prefs, showKey]);
+
+  const playNext = useCallback(() => {
+    if (next) navigate(`/player?download=${encodeURIComponent(next.id)}`, { replace: true });
+  }, [navigate, next]);
+
+  const onEnded = useCallback(() => {
+    if (next && prefs.autoplayNext) playNext();
+  }, [next, prefs.autoplayNext, playNext]);
 
   return (
     <div className="fixed inset-0 top-12 z-50 flex flex-col bg-black">
-      <div className="flex items-center gap-2 p-2 bg-black/80 shrink-0">
+      <div className="flex shrink-0 items-center gap-2 bg-black/80 p-2">
         <Button
           variant="ghost"
           size="icon"
-          asChild
-          className="text-white hover:text-white hover:bg-white/20"
+          className="text-white hover:bg-white/20 hover:text-white"
+          aria-label="Back to downloads"
+          onClick={() => navigate("/downloads")}
         >
-          <Link to="/anime">
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
+          <ArrowLeft className="h-5 w-5" />
         </Button>
-        <span className="text-white font-medium truncate">{title}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium text-white">
+            {item ? `${item.showTitle} · Episode ${item.episodeIndex}` : "Downloaded episode"}
+          </p>
+          <p className="text-xs text-white/50">Offline · from your downloads</p>
+        </div>
+        {next ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1.5 text-white hover:bg-white/20 hover:text-white"
+            onClick={playNext}
+          >
+            <SkipForward className="h-4 w-4" />
+            Episode {next.episodeIndex}
+          </Button>
+        ) : null}
       </div>
-      <div className="flex-1 flex items-center justify-center min-h-0">
-        {playUrl ? (
-          <video
-            key={playUrl}
-            className="max-w-full max-h-full w-full h-full object-contain"
-            controls
-            autoPlay
-            playsInline
-            src={playUrl}
-          />
+      <div className="relative min-h-0 flex-1">
+        {downloads === null ? (
+          <div className="flex h-full items-center justify-center text-white/60">
+            <Loader2 className="h-8 w-8 animate-spin" />
+          </div>
+        ) : !item ? (
+          <p className="flex h-full items-center justify-center text-white/70">
+            This download isn&apos;t in your library any more.
+          </p>
+        ) : error ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-white/80">
+            <p>{error}</p>
+            <Button
+              variant="outline"
+              onClick={() => void window.download.openDownloadFile(item.savePath)}
+            >
+              Open in system player
+            </Button>
+          </div>
         ) : (
-          <p className="text-white/70">No stream URL. Go back and select an episode.</p>
+          <VideoJsReactPlayer
+            key={item.id}
+            videoRef={videoRef}
+            src={`mux-media://download/${encodeURIComponent(item.id)}`}
+            className="absolute inset-0 h-full w-full bg-black object-contain"
+            onEnded={onEnded}
+            onError={() =>
+              setError("This file can't be played here (it may be moved, deleted or damaged).")
+            }
+          />
         )}
       </div>
     </div>

@@ -1,7 +1,10 @@
-import { ArrowLeft, FolderOpen, Library, ListVideo, Play, Trash2 } from "lucide-react";
+import { ArrowLeft, FolderOpen, Library, ListVideo, Play, RotateCcw, Trash2 } from "lucide-react";
 import React, { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { FallbackImage } from "@/renderer/components/fallback-image";
+import { readOfflineProgress, resumeTarget } from "@/renderer/lib/offline-progress";
+import { watchedRatio } from "@/renderer/lib/player-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type { DownloadItem } from "@/shared/download-types";
 
@@ -41,12 +44,15 @@ function groupByShow(items: DownloadItem[]): ShowGroup[] {
 function EpisodeRow({
   item,
   showTitle,
+  progressPct,
   onPlay,
   onReveal,
   onRemove,
 }: {
   item: DownloadItem;
   showTitle: boolean;
+  /** 0-100, how far it was played in MUX. */
+  progressPct: number;
   onPlay: () => void;
   onReveal: () => void;
   onRemove: () => void;
@@ -67,6 +73,11 @@ function EpisodeRow({
         <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
           <Play className="h-5 w-5 fill-white text-white" />
         </span>
+        {progressPct > 0 ? (
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-black/50">
+            <span className="block h-full bg-primary" style={{ width: `${progressPct}%` }} />
+          </span>
+        ) : null}
       </button>
       <div className="min-w-0 flex-1">
         {showTitle ? (
@@ -117,8 +128,8 @@ function EpisodeRow({
 
 /**
  * Downloaded episodes as a library: show cards (Titles) or a flat list (All episodes).
- * Plays files in the system video player, which decodes far more efficiently than
- * the app's web player (battery friendly, works offline).
+ * Episodes play in MUX's offline player (/player), which resumes where you left off;
+ * each title has a Resume button for its next episode.
  */
 export function DownloadLibrary({
   items,
@@ -137,13 +148,43 @@ export function DownloadLibrary({
     [items]
   );
   const selected = groups.find((g) => g.title === openShow) ?? null;
+  const navigate = useNavigate();
+  const progress = useMemo(() => readOfflineProgress(), [items]);
+  const ratio = watchedRatio();
+  const pctOf = (item: DownloadItem) => {
+    const p = progress[item.id];
+    if (item.watchedAt) return 100;
+    return p ? Math.min(100, Math.round((p.t / p.d) * 100)) : 0;
+  };
 
-  const play = async (item: DownloadItem) => {
-    const ok = await window.download.openDownloadFile(item.savePath);
-    setMissing(
-      ok
-        ? null
-        : `"${item.fileName}" was moved or deleted. Remove it from the library or download it again.`
+  const play = (item: DownloadItem) => {
+    setMissing(null);
+    navigate(`/player?download=${encodeURIComponent(item.id)}`);
+  };
+
+  const resumeButton = (g: ShowGroup, size: "sm" | "lg") => {
+    const target = resumeTarget(g.episodes, ratio);
+    if (!target) return null;
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          play(target.item);
+        }}
+        className={cn(
+          "flex items-center gap-1.5 rounded-full bg-primary font-semibold text-primary-foreground transition-opacity hover:opacity-90",
+          size === "lg" ? "px-4 py-2 text-sm" : "px-2.5 py-1 text-[11px]"
+        )}
+        title={`${target.partial ? "Resume" : "Play"} episode ${target.item.episodeIndex}`}
+      >
+        {target.partial ? (
+          <RotateCcw className={size === "lg" ? "h-4 w-4" : "h-3 w-3"} />
+        ) : (
+          <Play className={cn("fill-current", size === "lg" ? "h-4 w-4" : "h-3 w-3")} />
+        )}
+        {target.partial ? "Resume" : "Play"} E{target.item.episodeIndex}
+      </button>
     );
   };
   const reveal = (item: DownloadItem): void => {
@@ -158,7 +199,8 @@ export function DownloadLibrary({
           key={item.id}
           item={item}
           showTitle={withTitle}
-          onPlay={() => void play(item)}
+          progressPct={pctOf(item)}
+          onPlay={() => play(item)}
           onReveal={() => reveal(item)}
           onRemove={() => onRemove(item.id)}
         />
@@ -243,6 +285,7 @@ export function DownloadLibrary({
                 {selected.episodes.length === 1 ? "" : "s"}
                 {selected.bytes ? `, ${formatSize(selected.bytes)}` : ""}
               </p>
+              <div className="mt-3">{resumeButton(selected, "lg")}</div>
             </div>
           </div>
           {rows(selected.episodes, false)}
@@ -271,6 +314,7 @@ export function DownloadLibrary({
                 </span>
                 <span className="text-xs text-muted-foreground">{formatSize(g.bytes)}</span>
               </button>
+              <div className="mt-1.5">{resumeButton(g, "sm")}</div>
             </li>
           ))}
         </ul>

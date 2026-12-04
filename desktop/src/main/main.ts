@@ -3,6 +3,10 @@ import { BrowserWindow, app, nativeTheme } from "electron";
 import started from "electron-squirrel-startup";
 import path from "path";
 
+import {
+  handleDownloadMediaProtocol,
+  registerDownloadMediaScheme,
+} from "@/main/download-media-protocol";
 import { initElectronUserAgent } from "@/main/electron-user-agent";
 import { APP_PROTOCOL, completeAniListOAuthFromDeepLink } from "@/main/ipc/anilist/anilist-oauth";
 import { registerListeners } from "@/main/ipc/listeners";
@@ -112,6 +116,9 @@ const createWindow = () => {
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
+// Downloaded episodes play in MUX's player through mux-media:// (before ready).
+registerDownloadMediaScheme();
+
 app.on("ready", () => {
   // Before any window or session: macOS asks for the Keychain as soon as one exists,
   // so the explanation has to come first.
@@ -125,6 +132,7 @@ function startApp() {
   appStarted = true;
   initElectronUserAgent();
   registerAppProtocol();
+  handleDownloadMediaProtocol();
   registerListeners();
   void startStreamProxy().then(() => {
     createWindow();
