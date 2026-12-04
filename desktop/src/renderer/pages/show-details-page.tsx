@@ -884,8 +884,8 @@ export function ShowDetailsPage() {
                   className={cn(
                     "oa-reveal flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
                     details?.status === "RELEASING"
-                      ? "bg-emerald-500/15 text-emerald-300"
-                      : "bg-white/10 text-white/75"
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      : "bg-foreground/10 text-foreground/75"
                   )}
                 >
                   {details?.status === "RELEASING" ? (

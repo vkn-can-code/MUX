@@ -17,6 +17,7 @@ import { Switch } from "@/renderer/components/ui/switch";
 import { UpdateSettingsSection } from "@/renderer/components/update-prompt";
 import { useNotifications } from "@/renderer/hooks/use-notifications";
 import { useOffline } from "@/renderer/hooks/use-offline";
+import { loadIncognito, setIncognito, useIncognito } from "@/renderer/lib/incognito";
 import { WATCHED_PERCENT_OPTIONS, usePlayerPreferences } from "@/renderer/lib/player-preferences";
 import {
   SUBTITLE_BACKGROUNDS,
@@ -363,8 +364,7 @@ export function SettingsPage() {
   const [streamProviderBusy, setStreamProviderBusy] = useState(false);
   const [openLogsBusy, setOpenLogsBusy] = useState(false);
   const [openLogsError, setOpenLogsError] = useState<string | null>(null);
-  const [incognitoEnabled, setIncognitoEnabled] = useState(false);
-  const [incognitoLoading, setIncognitoLoading] = useState(true);
+  const incognitoEnabled = useIncognito();
   const [incognitoBusy, setIncognitoBusy] = useState(false);
   const [playerPrefs, updatePlayerPrefs] = usePlayerPreferences();
 
@@ -406,22 +406,7 @@ export function SettingsPage() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    void window.privacy
-      .getIncognito()
-      .then((enabled) => {
-        if (!cancelled) {
-          setIncognitoEnabled(enabled);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIncognitoLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
+    void loadIncognito();
   }, []);
 
   useEffect(() => {
@@ -530,8 +515,7 @@ export function SettingsPage() {
   const onIncognitoChange = useCallback(async (enabled: boolean) => {
     setIncognitoBusy(true);
     try {
-      const next = await window.privacy.setIncognito(enabled);
-      setIncognitoEnabled(next);
+      await setIncognito(enabled);
     } finally {
       setIncognitoBusy(false);
     }
@@ -646,12 +630,13 @@ export function SettingsPage() {
         <div className="space-y-1 min-w-0">
           <h2 className="text-sm font-medium">Incognito mode</h2>
           <p className="text-sm text-muted-foreground">
-            When enabled, watching does not update local history or AniList progress.
+            When on, watching doesn't update your history, Continue watching, or AniList progress,
+            and MUX switches to the light theme so you can tell.
           </p>
         </div>
         <Switch
           checked={incognitoEnabled}
-          disabled={incognitoLoading || incognitoBusy}
+          disabled={incognitoBusy}
           onCheckedChange={(checked) => {
             void onIncognitoChange(checked);
           }}
@@ -820,7 +805,11 @@ export function SettingsPage() {
       <section className="rounded-xl border border-border p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1 min-w-0">
           <h2 className="text-sm font-medium">Theme</h2>
-          <p className="text-sm text-muted-foreground">Light, dark, or match your system.</p>
+          <p className="text-sm text-muted-foreground">
+            {incognitoEnabled
+              ? "Light while incognito is on. Your choice applies again when you turn it off."
+              : "Light, dark, or match your system."}
+          </p>
         </div>
         <ThemePicker className="sm:shrink-0" />
       </section>

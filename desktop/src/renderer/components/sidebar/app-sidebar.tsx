@@ -1,5 +1,5 @@
-import { Pin, PinOff } from "lucide-react";
-import React, { useEffect, useRef } from "react";
+import { EyeOff, Pin, PinOff } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 import { ProfileSwitcherItem } from "@/renderer/components/profile-switcher";
@@ -14,6 +14,7 @@ import {
   useSidebar,
 } from "@/renderer/components/ui/sidebar";
 import { useAniListStatus } from "@/renderer/hooks/use-anilist-status";
+import { setIncognito, useIncognito } from "@/renderer/lib/incognito";
 import { cn } from "@/renderer/lib/utils";
 
 import { NavItemLink, NavMain, navButtonClass, navLabelClass, secondaryNavItems } from "./nav-main";
@@ -63,6 +64,36 @@ function AniListAccountItem() {
   );
 }
 
+/** Shown while incognito is on: says so, and turns it off in one click. */
+function IncognitoItem() {
+  const incognito = useIncognito();
+  const [busy, setBusy] = useState(false);
+  if (!incognito) return null;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        onClick={() => {
+          setBusy(true);
+          void setIncognito(false).finally(() => setBusy(false));
+        }}
+        disabled={busy}
+        tooltip="Incognito is on: nothing is saved. Click to turn it off."
+        aria-label="Incognito is on. Turn off incognito"
+        className={cn(
+          navButtonClass,
+          "bg-foreground text-background hover:bg-foreground/85 hover:text-background"
+        )}
+      >
+        <EyeOff className="size-[18px]" />
+        <span className={cn("grid flex-1 text-left leading-tight", navLabelClass)}>
+          <span className="truncate text-sm font-medium">Incognito on</span>
+          <span className="truncate text-xs opacity-70">Click to turn off</span>
+        </span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
 function PinToggleItem() {
   const { open, toggleSidebar, setPeeking } = useSidebar();
   const Icon = open ? PinOff : Pin;
@@ -100,6 +131,13 @@ function usePeekHandlers() {
   const { open, setPeeking } = useSidebar();
   const { pathname } = useLocation();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * A menu opened from the sidebar renders outside it, so moving onto the menu
+   * counts as leaving the sidebar. While one is open the peek stays; if the
+   * pointer left meanwhile, the peek closes once the menu does.
+   */
+  const menuOpenRef = useRef(false);
+  const leftDuringMenuRef = useRef(false);
   /** When the window last regained focus (app switch), to ignore restored focus. */
   const lastWindowFocusRef = useRef(0);
 
@@ -138,10 +176,31 @@ function usePeekHandlers() {
     []
   );
 
-  if (open) return {};
+  const onMenuOpenChange = (menuOpen: boolean) => {
+    menuOpenRef.current = menuOpen;
+    if (menuOpen) {
+      leftDuringMenuRef.current = false;
+      if (timerRef.current) clearTimeout(timerRef.current);
+    } else if (leftDuringMenuRef.current) {
+      leftDuringMenuRef.current = false;
+      schedule(false, PEEK_CLOSE_DELAY_MS);
+    }
+  };
+
+  if (open) return { onMenuOpenChange };
   return {
-    onMouseEnter: () => schedule(true, PEEK_OPEN_DELAY_MS),
-    onMouseLeave: () => schedule(false, PEEK_CLOSE_DELAY_MS),
+    onMenuOpenChange,
+    onMouseEnter: () => {
+      leftDuringMenuRef.current = false;
+      schedule(true, PEEK_OPEN_DELAY_MS);
+    },
+    onMouseLeave: () => {
+      if (menuOpenRef.current) {
+        leftDuringMenuRef.current = true;
+        return;
+      }
+      schedule(false, PEEK_CLOSE_DELAY_MS);
+    },
     // Keyboard focus only (Tab). Switching back to the app (Alt/Cmd+Tab) restores
     // focus to the last-clicked sidebar link; that must not open the sidebar.
     onFocus: (event: React.FocusEvent<HTMLDivElement>) => {
@@ -151,6 +210,7 @@ function usePeekHandlers() {
       }
     },
     onBlur: (event: React.FocusEvent<HTMLDivElement>) => {
+      if (menuOpenRef.current) return;
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
         schedule(false, 0);
       }
@@ -161,7 +221,7 @@ function usePeekHandlers() {
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   // The watch page keeps the sidebar unpinned, so the pin toggle would do nothing there.
   const isWatchPage = useLocation().pathname === "/watch";
-  const peekHandlers = usePeekHandlers();
+  const { onMenuOpenChange, ...peekHandlers } = usePeekHandlers();
   const { peeking, setPeeking } = useSidebar();
   return (
     <>
@@ -196,7 +256,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarMenu>
           <SidebarSeparator className="mx-0 my-1" />
           <SidebarMenu>
-            <ProfileSwitcherItem labelClassName={navLabelClass} />
+            <IncognitoItem />
+            <ProfileSwitcherItem
+              labelClassName={navLabelClass}
+              onMenuOpenChange={onMenuOpenChange}
+            />
             <AniListAccountItem />
           </SidebarMenu>
         </SidebarFooter>

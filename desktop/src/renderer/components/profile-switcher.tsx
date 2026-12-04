@@ -1,5 +1,5 @@
 import { Check, Users } from "lucide-react";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/renderer/components/ui/dropdown-menu";
-import { SidebarMenuButton, SidebarMenuItem } from "@/renderer/components/ui/sidebar";
+import { SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/renderer/components/ui/sidebar";
 import { useProfiles } from "@/renderer/hooks/use-profiles";
 import { cn } from "@/renderer/lib/utils";
 import type { Profile } from "@/shared/profile-types";
@@ -31,14 +31,35 @@ export function ProfileAvatar({ profile, className }: { profile: Profile; classN
 }
 
 /** Sidebar profile switcher; shown once there's more than one profile. */
-export function ProfileSwitcherItem({ labelClassName }: { labelClassName?: string }) {
+export function ProfileSwitcherItem({
+  labelClassName,
+  onMenuOpenChange,
+}: {
+  labelClassName?: string;
+  /** Lets the auto-collapsing sidebar stay open while the menu is open. */
+  onMenuOpenChange?: (open: boolean) => void;
+}) {
   const { state, active, switchTo } = useProfiles();
   const navigate = useNavigate();
+  const { open: pinned, peeking } = useSidebar();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const changeMenuOpen = (next: boolean) => {
+    setMenuOpen(next);
+    onMenuOpenChange?.(next);
+  };
+
+  // The sidebar collapsed some other way (Cmd+B, a new page): close the menu with it,
+  // so it doesn't float next to a closed sidebar.
+  useEffect(() => {
+    if (!pinned && !peeking && menuOpen) changeMenuOpen(false);
+  }, [pinned, peeking]);
+
   if (!state || !active || state.profiles.length < 2) return null;
 
   return (
     <SidebarMenuItem>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={changeMenuOpen}>
         <DropdownMenuTrigger asChild>
           <SidebarMenuButton
             size="lg"
