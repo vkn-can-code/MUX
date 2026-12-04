@@ -12,6 +12,10 @@ on:
         type: choice
         options: [all, macos, windows]
         default: all
+      publish:
+        description: Publish to GitHub Releases (off = build only, files kept as run artifacts)
+        type: boolean
+        default: true
 
 jobs:
   release:
@@ -50,6 +54,7 @@ jobs:
       # (jwt:expired)" while downloading from GitHub; a retry gets a fresh link.
       # The failure happens before anything is uploaded, so retrying is safe.
       - name: Publish app
+        if: github.event_name != 'workflow_dispatch' || inputs.publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -61,3 +66,30 @@ jobs:
           done
           exit 1
         working-directory: desktop
+
+      # Build only: same installers, kept on the run instead of a release.
+      - name: Build app (no release)
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            npm run make && exit 0
+            echo "::warning::Build attempt $attempt failed, retrying in 20s"
+            sleep 20
+          done
+          exit 1
+        working-directory: desktop
+
+      - name: Keep installers
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: MUX-${{ runner.os }}
+          path: |
+            desktop/out/make/**/*.exe
+            desktop/out/make/**/*.dmg
+            desktop/out/make/**/*.zip
+            desktop/out/make/**/*.nupkg
+            desktop/out/make/**/RELEASES
+          if-no-files-found: error
+          retention-days: 14
