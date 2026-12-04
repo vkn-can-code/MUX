@@ -25,7 +25,7 @@
  *     the current transcode position, the sequential job is restarted at <N>.
  */
 import { ChildProcessWithoutNullStreams, spawn } from "child_process";
-import { createHash } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { accessSync, constants, createReadStream } from "fs";
 import { mkdir, stat } from "fs/promises";
 import type { IncomingMessage, ServerResponse } from "http";
@@ -183,7 +183,7 @@ function resolveStreamTarget(parsed: URL): {
   const opaqueId = parsed.searchParams.get("u");
   if (opaqueId) {
     const target = upstreamTargets.get(opaqueId);
-    if (!target) return null;
+    if (!target || !isWebUrl(target.url)) return null;
     return {
       targetUrl: target.url,
       referer: normalizeStreamReferer(target.url, target.referer),
@@ -192,7 +192,7 @@ function resolveStreamTarget(parsed: URL): {
   }
 
   const targetUrl = parsed.searchParams.get("url");
-  if (!targetUrl) return null;
+  if (!targetUrl || !isWebUrl(targetUrl)) return null;
   const rawReferer = parsed.searchParams.get("referer");
   return {
     targetUrl,
@@ -203,8 +203,10 @@ function resolveStreamTarget(parsed: URL): {
 
 export function getInputPermissiveHlsArgs(): string[] {
   return [
+    // No "file": every input is an http(s) URL, and a hostile playlist must not be
+    // able to pull local files into a stream.
     "-protocol_whitelist",
-    "file,http,https,tcp,tls,crypto,data",
+    "http,https,tcp,tls,crypto,data",
     // HLS demuxer private option; accepted before -i when input probes as HLS.
     "-allowed_extensions",
     "ALL",
@@ -241,8 +243,27 @@ export function getStreamProxyPort(): number {
   return proxyPort;
 }
 
+/**
+ * Secret path prefix for this launch. The proxy listens on localhost, so any web page
+ * in the user's browser could otherwise find the port and use it to fetch arbitrary
+ * URLs (the user's router, LAN devices) and read the replies. Every proxy URL the app
+ * builds comes from getStreamProxyBaseUrl(), so they all carry this prefix; requests
+ * without it are refused.
+ */
+const PROXY_TOKEN = randomBytes(24).toString("base64url");
+
 export function getStreamProxyBaseUrl(): string {
-  return `http://127.0.0.1:${proxyPort}`;
+  return `http://127.0.0.1:${proxyPort}/${PROXY_TOKEN}`;
+}
+
+/** Only web URLs may be proxied: never file:, smb: or other local schemes. */
+function isWebUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -352,6 +373,16 @@ function cancelHlsSession(session: HlsSession): void {
 }
 
 function handleStreamRequest(req: IncomingMessage, res: ServerResponse): void {
+  // A Host other than our own address means DNS rebinding (an attacker's domain
+  // pointed at 127.0.0.1); a missing or wrong token means the URL wasn't made by MUX.
+  const tokenPrefix = `/${PROXY_TOKEN}/`;
+  if (req.headers.host !== `127.0.0.1:${proxyPort}` || !(req.url ?? "").startsWith(tokenPrefix)) {
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+  req.url = (req.url ?? "").slice(tokenPrefix.length - 1);
+
   setCorsHeaders(res);
 
   if (req.method === "OPTIONS") {
@@ -449,10 +480,7 @@ function handleStreamPassthrough(req: IncomingMessage, res: ServerResponse, pars
 
       // Only rewrite successful playlist responses. Passing 5xx error bodies through
       // the HLS rewriter confuses ffmpeg with a "5XX Server Error" on a fake playlist.
-      if (
-        status < 400 &&
-        isHlsManifestResponse(targetUrl, fetchRes.headers.get("content-type"))
-      ) {
+      if (status < 400 && isHlsManifestResponse(targetUrl, fetchRes.headers.get("content-type"))) {
         let manifestBody = await fetchRes.text();
         if (!manifestBody.trimStart().startsWith("#EXTM3U")) {
           if (IS_DEV) {
@@ -554,7 +582,7 @@ async function handleTranscodeRoute(
   const variant = parsed.searchParams.get("variant");
   const referer = targetUrl ? normalizeStreamReferer(targetUrl, rawReferer) : rawReferer;
 
-  if (!targetUrl) {
+  if (!targetUrl || !isWebUrl(targetUrl)) {
     res.writeHead(400);
     res.end("Missing url parameter");
     return;

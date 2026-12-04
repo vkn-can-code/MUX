@@ -1,3 +1,4 @@
+import { net } from "electron";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -12,7 +13,6 @@ import type {
   StreamUpstreamMatchContext,
 } from "@/main/stream-proxy-upstream";
 import { isHlsPlaylistUrl } from "@/shared/utils/hls-url";
-import { net } from "electron";
 
 const execFileAsync = promisify(execFile);
 const IS_DEV = process.env.NODE_ENV !== "production";
@@ -51,10 +51,7 @@ function normalizeSenshiReferer(_targetUrl: string, referer: string | null): str
   return SENSHI_REFERER;
 }
 
-function buildHeaders(
-  referer: string,
-  incoming: Record<string, string>
-): Record<string, string> {
+function buildHeaders(referer: string, incoming: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = {
     "User-Agent": getElectronUserAgent(),
     Accept: incoming.Accept ?? "*/*",
@@ -100,6 +97,11 @@ async function fetchViaCurl(
   const curlArgs = [
     "-sS",
     "-L",
+    // Web URLs only, including after redirects: never file:, smb: and the like.
+    "--proto",
+    "=http,https",
+    "--proto-redir",
+    "=http,https",
     "--max-time",
     CURL_TIMEOUT_SEC,
     "-A",
@@ -119,7 +121,7 @@ async function fetchViaCurl(
     curlArgs.push("-H", `Range: ${headers.Range}`);
   }
 
-  curlArgs.push("-o", bodyPath, "-w", "%{http_code}", "-D", `${bodyPath}.hdr`, targetUrl);
+  curlArgs.push("-o", bodyPath, "-w", "%{http_code}", "-D", `${bodyPath}.hdr`, "--url", targetUrl);
 
   try {
     log("curl:start", { targetUrl: targetUrl.slice(0, 96), ranged: Boolean(headers.Range) });
@@ -160,11 +162,11 @@ async function fetchViaNet(
   signal: AbortSignal
 ): Promise<Response> {
   const timeout = AbortSignal.timeout(NET_FETCH_TIMEOUT_MS);
-  const abortSignalAny = (AbortSignal as unknown as { any?: (signals: AbortSignal[]) => AbortSignal }).any;
+  const abortSignalAny = (
+    AbortSignal as unknown as { any?: (signals: AbortSignal[]) => AbortSignal }
+  ).any;
   const combined =
-    typeof abortSignalAny === "function"
-      ? abortSignalAny([signal, timeout])
-      : timeout;
+    typeof abortSignalAny === "function" ? abortSignalAny([signal, timeout]) : timeout;
   return net.fetch(targetUrl, { headers, signal: combined });
 }
 

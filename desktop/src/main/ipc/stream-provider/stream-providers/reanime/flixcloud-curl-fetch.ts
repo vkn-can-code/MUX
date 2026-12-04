@@ -17,11 +17,7 @@ function log(event: string, meta?: Record<string, unknown>): void {
   console.info(`[reanime-flix] ${event}${suffix}`);
 }
 
-async function curlRequest(
-  url: string,
-  referer: string,
-  accept: string
-): Promise<string> {
+async function curlRequest(url: string, referer: string, accept: string): Promise<string> {
   const startedAt = Date.now();
   log("curl:start", { url: url.slice(0, 96) });
 
@@ -30,6 +26,11 @@ async function curlRequest(
     [
       "-sS",
       "-L",
+      // Web URLs only, including after redirects: never file:, smb: and the like.
+      "--proto",
+      "=http,https",
+      "--proto-redir",
+      "=http,https",
       "--max-time",
       CURL_TIMEOUT_SEC,
       "-A",
@@ -38,6 +39,7 @@ async function curlRequest(
       `Referer: ${referer}`,
       "-H",
       `Accept: ${accept}`,
+      "--url",
       url,
     ],
     { maxBuffer: 15 * 1024 * 1024 }
@@ -53,7 +55,11 @@ async function curlRequest(
 }
 
 export async function curlFetchFlixcloudHtml(url: string, referer: string): Promise<string> {
-  return curlRequest(url, referer, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+  return curlRequest(
+    url,
+    referer,
+    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+  );
 }
 
 export async function curlFetchFlixcloudJson(
@@ -90,6 +96,11 @@ export async function curlFetchFlixcloud(
   const curlArgs = [
     "-sS",
     "-L",
+    // Web URLs only, including after redirects: never file:, smb: and the like.
+    "--proto",
+    "=http,https",
+    "--proto-redir",
+    "=http,https",
     "--max-time",
     CURL_TIMEOUT_SEC,
     "-A",
@@ -109,7 +120,7 @@ export async function curlFetchFlixcloud(
     }
   }
 
-  curlArgs.push("-o", bodyPath, "-w", "%{http_code}", url);
+  curlArgs.push("-o", bodyPath, "-w", "%{http_code}", "--url", url);
 
   try {
     const { stdout } = await execFileAsync("curl", curlArgs, {

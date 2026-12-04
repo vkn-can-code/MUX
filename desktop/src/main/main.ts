@@ -81,6 +81,15 @@ const createWindow = () => {
     trafficLightPosition: process.platform === "darwin" ? { x: 16, y: 16 } : undefined,
   });
 
+  // The window only ever shows MUX itself. External links go through the urlOpener
+  // bridge (with its allowlist); no new windows, and nothing may navigate this window
+  // (and its backend bridge) to another page.
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    const appUrl = MAIN_WINDOW_VITE_DEV_SERVER_URL ?? "file://";
+    if (!url.startsWith(appUrl)) event.preventDefault();
+  });
+
   // and load the index.html of the app.
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     void mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);

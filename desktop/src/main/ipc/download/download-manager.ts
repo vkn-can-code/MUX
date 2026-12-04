@@ -1,8 +1,8 @@
 import { ChildProcessWithoutNullStreams, spawn } from "child_process";
+import { BrowserWindow, Notification, app, dialog, shell } from "electron";
 import { existsSync, unlinkSync } from "fs";
 import { mkdir, rename } from "fs/promises";
 import path from "path";
-import { app, dialog, BrowserWindow, shell, Notification } from "electron";
 
 import { getElectronUserAgent } from "@/main/electron-user-agent";
 import { appStore } from "@/main/store";
@@ -12,11 +12,7 @@ import {
   probeDurationFromHlsPlaylist,
   resolveFfmpegPath,
 } from "@/main/stream-proxy";
-import type {
-  DownloadItem,
-  DownloadSettings,
-  StartDownloadParams,
-} from "@/shared/download-types";
+import type { DownloadItem, DownloadSettings, StartDownloadParams } from "@/shared/download-types";
 import { isHlsPlaylistUrl } from "@/shared/utils/hls-url";
 
 import { DOWNLOAD_PROGRESS_EVENT_CHANNEL } from "./download-channels";
@@ -103,8 +99,7 @@ class DownloadManager {
 
   public getSettings(): DownloadSettings {
     const defaultDir =
-      (appStore.get("download.path") as string) ||
-      path.join(app.getPath("downloads"), "OpenAnime");
+      (appStore.get("download.path") as string) || path.join(app.getPath("downloads"), "OpenAnime");
     const askLocation = (appStore.get("download.askLocation") as boolean) ?? false;
     return {
       defaultDirectory: defaultDir,
@@ -124,7 +119,7 @@ class DownloadManager {
 
   public async selectDirectory(): Promise<string | null> {
     const win = BrowserWindow.getFocusedWindow();
-    const result = await dialog.showOpenDialog(win ?? undefined as unknown as BrowserWindow, {
+    const result = await dialog.showOpenDialog(win ?? (undefined as unknown as BrowserWindow), {
       title: "Select Download Folder",
       properties: ["openDirectory", "createDirectory"],
       defaultPath: this.getSettings().defaultDirectory,
@@ -138,9 +133,7 @@ class DownloadManager {
   }
 
   public getAll(): DownloadItem[] {
-    return Array.from(this.downloads.values()).sort(
-      (a, b) => b.createdAt - a.createdAt
-    );
+    return Array.from(this.downloads.values()).sort((a, b) => b.createdAt - a.createdAt);
   }
 
   public clearDownloads(ids?: string[]): void {
@@ -162,8 +155,17 @@ class DownloadManager {
     this.persistDownloads();
   }
 
+  /** Paths come from the page: act only on files MUX itself downloaded. */
+  private isKnownDownload(savePath: string | undefined): savePath is string {
+    if (!savePath) return false;
+    for (const item of this.downloads.values()) {
+      if (item.savePath === savePath) return true;
+    }
+    return false;
+  }
+
   public async openDownloadFolder(savePath?: string): Promise<void> {
-    if (savePath && existsSync(savePath)) {
+    if (this.isKnownDownload(savePath) && existsSync(savePath)) {
       shell.showItemInFolder(savePath);
       return;
     }
@@ -173,7 +175,7 @@ class DownloadManager {
   }
 
   public async openDownloadFile(savePath: string): Promise<boolean> {
-    if (savePath && existsSync(savePath)) {
+    if (this.isKnownDownload(savePath) && existsSync(savePath)) {
       const err = await shell.openPath(savePath);
       return err === "";
     }
@@ -184,9 +186,7 @@ class DownloadManager {
     const now = Date.now();
     const last = this.throttleMap.get(item.id) || 0;
     const isTerminal =
-      item.status === "completed" ||
-      item.status === "error" ||
-      item.status === "cancelled";
+      item.status === "completed" || item.status === "error" || item.status === "cancelled";
 
     if (!isTerminal && now - last < 300) {
       return;
@@ -200,9 +200,9 @@ class DownloadManager {
     }
   }
 
-  public async startDownload(
-    params: StartDownloadParams
-  ): Promise<DownloadItem | null> {
+  public async startDownload(params: StartDownloadParams): Promise<DownloadItem | null> {
+    // ffmpeg reads local files too: only ever hand it a web URL.
+    if (!/^https?:\/\//i.test(String(params?.url ?? ""))) return null;
     const settings = this.getSettings();
     const destDir = settings.defaultDirectory;
     await mkdir(destDir, { recursive: true });
@@ -219,7 +219,7 @@ class DownloadManager {
       fileName = path.basename(savePath);
     } else if (!params.skipSaveDialog && (params.askLocation || settings.askLocation)) {
       const win = BrowserWindow.getFocusedWindow();
-      const res = await dialog.showSaveDialog(win ?? undefined as unknown as BrowserWindow, {
+      const res = await dialog.showSaveDialog(win ?? (undefined as unknown as BrowserWindow), {
         title: "Save Episode",
         defaultPath: path.join(destDir, `${baseName}.mp4`),
         filters: [{ name: "MP4 Video", extensions: ["mp4"] }],
@@ -295,10 +295,7 @@ class DownloadManager {
     }
   }
 
-  private async executeDownload(
-    item: DownloadItem,
-    params: StartDownloadParams
-  ): Promise<void> {
+  private async executeDownload(item: DownloadItem, params: StartDownloadParams): Promise<void> {
     const ffmpegPath = resolveFfmpegPath();
     if (!ffmpegPath) {
       item.status = "error";
@@ -315,11 +312,7 @@ class DownloadManager {
     const isHls = isHlsPlaylistUrl(params.url);
 
     if (isHls) {
-      inputUrl = buildLocalProxyInputUrl(
-        params.url,
-        params.referer,
-        params.qualityVariant ?? null
-      );
+      inputUrl = buildLocalProxyInputUrl(params.url, params.referer, params.qualityVariant ?? null);
     }
 
     // Try to determine total duration in the background for progress calculation
@@ -345,11 +338,7 @@ class DownloadManager {
       return;
     }
 
-    const ffmpegArgs: string[] = [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-    ];
+    const ffmpegArgs: string[] = ["-hide_banner", "-loglevel", "error"];
 
     // Ride out network blips and back off on rate limits / server errors instead
     // of failing the whole episode (ffmpeg waits with growing delays, max 30s).
@@ -502,9 +491,7 @@ class DownloadManager {
           } catch (renameErr) {
             item.status = "error";
             item.error =
-              renameErr instanceof Error
-                ? renameErr.message
-                : "Failed to finalize downloaded file";
+              renameErr instanceof Error ? renameErr.message : "Failed to finalize downloaded file";
             this.persistDownloads();
             this.broadcast(item);
           }
@@ -515,8 +502,7 @@ class DownloadManager {
             // ignore
           }
           item.status = "error";
-          item.error =
-            stderrBuf.trim() || `Download process exited with code ${code}`;
+          item.error = stderrBuf.trim() || `Download process exited with code ${code}`;
           this.persistDownloads();
           this.broadcast(item);
         }
