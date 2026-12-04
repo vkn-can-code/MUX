@@ -74,7 +74,7 @@ export async function listGitHubIssues(): Promise<GithubIssuesListResult> {
       return { ...base, error: `github-api-${res.status}` };
     }
 
-    const raw = await res.json();
+    const raw = (await res.json()) as unknown;
     if (!Array.isArray(raw)) {
       return { ...base, error: "invalid-json" };
     }

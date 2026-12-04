@@ -29,6 +29,7 @@ import type { SkipTimeSegment } from "@/shared/skip-times-types";
 import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { useHotkeyBadge } from "./hotkey-badge";
 import { type PlayerSubtitleTrack, VideoJsReactPlayer } from "./videojs-react-player";
 
 const watchSelectTriggerClass =
@@ -177,7 +178,8 @@ export function WatchVideoPlayerShell({
   const [isSourceSelectOpen, setIsSourceSelectOpen] = useState(false);
   const [isSubtitleStyleOpen, setIsSubtitleStyleOpen] = useState(false);
   // Space, F, M, arrows… work without clicking the player first.
-  usePlayerHotkeys(videoRef, Boolean(playUrl));
+  const hotkeyBadge = useHotkeyBadge();
+  usePlayerHotkeys(videoRef, Boolean(playUrl), hotkeyBadge.show);
   const [subtitlePrefs, updateSubtitlePrefs] = useSubtitlePreferences();
   const [subtitleOffset, setSubtitleOffset] = useState(
     () => readShowPlaybackPrefs(showKey).subtitleOffsetSec ?? 0
@@ -552,6 +554,7 @@ export function WatchVideoPlayerShell({
               onPlaying={onPlaying}
               onError={onError}
             />
+            {hotkeyBadge.badge}
             {autoSkipNotice && autoNextSecondsLeft == null && !playbackError ? (
               <div
                 key={`notice-${autoSkipNotice.fromSec}`}

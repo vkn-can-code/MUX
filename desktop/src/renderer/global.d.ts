@@ -1,1 +1,1 @@
-/// <reference path="../shared/types.d.ts" />
+import "../shared/types";

@@ -156,7 +156,7 @@ function registerUpstreamTarget(url: string, referer: string | null): string {
   if (existing && upstreamTargets.has(existing)) return existing;
 
   while (upstreamTargets.size >= MAX_UPSTREAM_TARGETS) {
-    const oldestId = upstreamTargets.keys().next().value;
+    const oldestId = upstreamTargets.keys().next().value as string | undefined;
     if (!oldestId) break;
     const oldest = upstreamTargets.get(oldestId);
     upstreamTargets.delete(oldestId);

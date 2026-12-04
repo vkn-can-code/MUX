@@ -212,7 +212,7 @@ async function ensureAaCrypto(): Promise<AaCrypto> {
   if (cryptoCache && cryptoCache.expiresMs > Date.now()) {
     return cryptoCache;
   }
-  if (cryptoInflight) return cryptoInflight;
+  if (cryptoInflight !== null) return cryptoInflight;
 
   cryptoInflight = loadAaCrypto();
 
@@ -226,7 +226,7 @@ async function ensureAaCrypto(): Promise<AaCrypto> {
 /** Force-refresh aaReq crypto (used when AllAnime becomes the active provider). */
 export async function refreshAaCrypto(): Promise<AaCrypto> {
   cryptoCache = null;
-  if (cryptoInflight) return cryptoInflight;
+  if (cryptoInflight !== null) return cryptoInflight;
   cryptoInflight = loadAaCrypto();
   try {
     return await cryptoInflight;

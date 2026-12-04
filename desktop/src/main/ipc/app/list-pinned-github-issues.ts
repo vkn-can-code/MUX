@@ -161,7 +161,7 @@ async function fetchBreakingIssueNumbers(): Promise<Set<number> | null> {
     );
     if (!res.ok) return null;
 
-    const raw = await res.json();
+    const raw = (await res.json()) as unknown;
     if (!Array.isArray(raw)) return null;
 
     const numbers = new Set<number>();
@@ -237,7 +237,7 @@ async function fetchPinnedGitHubIssues(): Promise<GithubIssuesListResult> {
 let pinnedIssuesLaunchCache: Promise<GithubIssuesListResult> | null = null;
 
 export function listPinnedGitHubIssues(): Promise<GithubIssuesListResult> {
-  if (!pinnedIssuesLaunchCache) {
+  if (pinnedIssuesLaunchCache === null) {
     pinnedIssuesLaunchCache = fetchPinnedGitHubIssues();
   }
   return pinnedIssuesLaunchCache;

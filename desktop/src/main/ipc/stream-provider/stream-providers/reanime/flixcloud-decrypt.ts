@@ -3,6 +3,7 @@
  * Decrypts flixcloud.cc embed pages to a playable HLS URL.
  */
 import { createDecipheriv, createHash, pbkdf2Sync } from "crypto";
+import vm from "node:vm";
 import { net } from "electron";
 
 import { getElectronUserAgent } from "@/main/electron-user-agent";
@@ -102,11 +103,11 @@ function decodeBase64(value: string): Buffer {
 function deriveObfuscatedFieldNames(seed: string): ObfuscatedFieldNames {
   let e = seed;
   for (let i = 0; i < 3; i++) {
-    e = sha256Hex(e + i);
+    e = sha256Hex(e + String(i));
   }
   let l = e;
   for (let i = 0; i < 3; i++) {
-    l = sha256Hex(l + i);
+    l = sha256Hex(l + String(i));
   }
   return {
     keyField: `kf_${e.substring(8, 16)}`,
@@ -148,8 +149,17 @@ function extractSsrDataObjectLiteral(html: string): string {
 
 function parseSsrDataObject(source: string): FlixEmbedSsrData {
   // Embed ships a JS object literal, not JSON (same as upstream decrypt.mjs).
-  const runner = new Function(`return (${source})`) as () => FlixEmbedSsrData;
-  return runner();
+  // It comes from a third-party site, so it's evaluated in an empty vm context
+  // (no require/process/globals, no eval/new Function inside, 1s limit) rather
+  // than with new Function in the main process, then copied out as plain JSON.
+  const context = vm.createContext(Object.create(null) as object, {
+    codeGeneration: { strings: false, wasm: false },
+  });
+  const json = vm.runInContext(`JSON.stringify((${source}))`, context, {
+    timeout: 1000,
+  }) as unknown;
+  if (typeof json !== "string") throw new Error("Flixcloud SSR data is not an object");
+  return JSON.parse(json) as FlixEmbedSsrData;
 }
 
 interface WasmDecryptResult {

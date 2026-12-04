@@ -297,10 +297,10 @@ export class SenshiStreamProvider implements StreamProvider {
         row.ep_id > 0
     );
     const sliced = usable.slice(0, Math.max(1, limit));
-    const anilistByMal = await resolveAniListIdsFromMal(sliced.map((row) => row.mal_id!));
+    const anilistByMal = await resolveAniListIdsFromMal(sliced.map((row) => row.mal_id));
 
     return sliced.map((row) => {
-      const malId = row.mal_id!;
+      const malId = row.mal_id;
       const providerId = String(malId);
       const anilistId = anilistByMal.get(malId);
       const anime = row.anime;
@@ -316,7 +316,7 @@ export class SenshiStreamProvider implements StreamProvider {
           romanji: titleRomanji,
         },
         thumbnail: absolutePosterUrl(anime?.anime_picture),
-        index: row.ep_id!,
+        index: row.ep_id,
         mode,
       };
     });

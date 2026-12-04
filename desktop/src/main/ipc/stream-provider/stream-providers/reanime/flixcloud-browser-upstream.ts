@@ -194,7 +194,7 @@ async function ensureOriginWarmed(win: BrowserWindow, targetUrl: string): Promis
   }
 
   const inFlight = warmingOrigins.get(origin);
-  if (inFlight) {
+  if (inFlight !== undefined) {
     await inFlight;
     return;
   }

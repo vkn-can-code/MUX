@@ -353,7 +353,7 @@ export async function prefetchReanimePlayback(
   referer: string | null
 ): Promise<void> {
   const existing = prefetchInFlight.get(masterUrl);
-  if (existing) return existing;
+  if (existing !== undefined) return existing;
 
   const task = (async () => {
     const startedAt = Date.now();
@@ -366,9 +366,12 @@ export async function prefetchReanimePlayback(
 
     await ensureFlixcloudBrowserReady().catch(() => undefined);
 
-    const masterText = await fetchReanimePlaylistText(masterUrl, effectiveReferer).catch(
-      () => null
-    );
+    let masterText: string | null = null;
+    try {
+      masterText = await fetchReanimePlaylistText(masterUrl, effectiveReferer);
+    } catch {
+      masterText = null;
+    }
     if (!masterText) return;
 
     const childUrls = collectHlsUris(masterText, masterUrl).filter((url) => isHlsPlaylistUrl(url));

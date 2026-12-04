@@ -77,7 +77,7 @@ let upstreamQueue: Promise<void> = Promise.resolve();
 
 function enqueueUpstream<T>(task: () => Promise<T>): Promise<T> {
   const run = upstreamQueue.then(task, task);
-  upstreamQueue = run.then(
+  upstreamQueue = run.then<void, void>(
     () => undefined,
     () => undefined
   );

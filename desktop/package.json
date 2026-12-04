@@ -4,6 +4,9 @@
   "version": "1.1.1",
   "description": "MUX: a fast, modern anime desktop app for Windows and macOS.",
   "main": ".vite/build/main.js",
+  "engines": {
+    "node": ">=20 <25"
+  },
   "scripts": {
     "postinstall": "node ./scripts/download-ffmpeg.mjs",
     "download-ffmpeg": "node ./scripts/download-ffmpeg.mjs",

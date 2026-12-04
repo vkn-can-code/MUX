@@ -16,6 +16,19 @@ import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
+
+// Packaging on Node 25+ stops silently while unzipping Electron (no error, no
+// output folder). CI uses Node 22; fail loudly instead of producing nothing.
+const nodeMajor = Number(process.versions.node.split(".")[0]);
+// Only packaging is affected: `npm start` works on newer Node.
+const isPackagingCommand = /(^|[\s/-])(package|make|publish)(\.js)?(\s|$)/.test(
+  process.argv.join(" ")
+);
+if (nodeMajor >= 25 && isPackagingCommand) {
+  throw new Error(
+    `Node ${process.versions.node} can't package MUX (Electron's unzip step stops silently). Use Node 22, as in CI (see desktop/.nvmrc).`
+  );
+}
 const isWindows = process.platform === "win32";
 
 /**

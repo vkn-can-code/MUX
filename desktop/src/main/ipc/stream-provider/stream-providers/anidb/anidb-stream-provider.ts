@@ -188,12 +188,12 @@ function extractTitleFromHtml(html: string): string | null {
 
   const og = extractMeta(html, "og:title");
   if (og) {
-    return og.replace(/\s*[|\u2013\u2014\-].*$/u, "").trim() || og;
+    return og.replace(/\s*[|\u2013\u2014-].*$/u, "").trim() || og;
   }
   const titleMatch = /<title[^>]*>([^<]+)<\/title>/i.exec(html);
   if (!titleMatch?.[1]) return null;
   return (
-    decodeHtmlEntities(titleMatch[1]).replace(/\s*[|\u2013\u2014\-].*$/u, "").trim() ||
+    decodeHtmlEntities(titleMatch[1]).replace(/\s*[|\u2013\u2014-].*$/u, "").trim() ||
     null
   );
 }
@@ -258,7 +258,7 @@ async function mapWithConcurrency<T, R>(
   concurrency: number,
   worker: (item: T) => Promise<R>
 ): Promise<R[]> {
-  const results: R[] = new Array(items.length);
+  const results: R[] = new Array<R>(items.length);
   let next = 0;
 
   async function run(): Promise<void> {

@@ -2,6 +2,7 @@ import { ArrowLeft, Loader2, SkipForward } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
+import { useHotkeyBadge } from "@/renderer/components/player/hotkey-badge";
 import { VideoJsReactPlayer } from "@/renderer/components/player/videojs-react-player";
 import { Button } from "@/renderer/components/ui/button";
 import { usePlayerHotkeys } from "@/renderer/hooks/use-player-hotkeys";
@@ -23,7 +24,8 @@ export function PlayerPage() {
   const [prefs] = usePlayerPreferences();
   const videoRef = useRef<HTMLVideoElement>(null);
   const markedRef = useRef(false);
-  usePlayerHotkeys(videoRef);
+  const hotkeyBadge = useHotkeyBadge();
+  usePlayerHotkeys(videoRef, true, hotkeyBadge.show);
 
   useEffect(() => {
     void window.download.getDownloads().then((items) => {
@@ -167,6 +169,7 @@ export function PlayerPage() {
             }
           />
         )}
+        {hotkeyBadge.badge}
       </div>
     </div>
   );
