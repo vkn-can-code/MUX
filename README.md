@@ -19,7 +19,10 @@ MUX is a fast, modern anime desktop app for Windows and macOS: browse what's air
 - **Offline mode**: a battery-saving mode that shows only your downloads when you have no connection
 - **Notifications**: follow airing shows and get notified when a new episode is out, optionally including your AniList Watching list
 - **AniList**: sync your lists and watch progress
-- **In-app updates**: new versions download and install from inside the app
+- **Player settings**: subtitle size, colour, background and timing; speed and volume remembered per show; choose when an episode counts as watched
+- **Storage manager**: see how much space downloads use and auto-delete episodes you've watched
+- **Profiles**: separate history, followed shows and AniList / MyAnimeList accounts for each person
+- **In-app updates**: new versions download, verify their signature and install from inside the app
 
 ## Download
 
