@@ -82,8 +82,12 @@ function HeroSlide({
     <div
       aria-hidden
       className={cn(
-        "absolute inset-0 transition-opacity duration-700 ease-out motion-reduce:transition-none",
-        state === "active" ? "z-10 opacity-100" : "z-0 opacity-0"
+        "absolute inset-0",
+        // The new slide opens as a circle from the Up next rail over the old one,
+        // which stays put underneath until it's covered.
+        state === "active" && "oa-hero-reveal z-10",
+        state === "leaving" && "z-0",
+        state === "next" && "z-0 opacity-0"
       )}
     >
       {bg ? (
@@ -496,7 +500,34 @@ export function HomeHeroCarousel({ onTintChange }: { onTintChange?: (color: stri
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
-            <div role="tablist" aria-label="Slides" className="flex items-end gap-3">
+            {/*
+              Posters sit in fixed slots and move with transforms only (no layout):
+              the lead flicks out toward the title, the next poster grows into its
+              place, the rest slide left and a new one deals in from the right.
+            */}
+            <div role="tablist" aria-label="Slides" className="oa-rail relative">
+              {exitingIndex != null &&
+              slides[exitingIndex] &&
+              !queue.some((q) => q.index === exitingIndex) ? (
+                <span
+                  key={`exit-${slides[exitingIndex].id ?? exitingIndex}`}
+                  aria-hidden
+                  className="oa-rail-slot pointer-events-none"
+                  style={{ transform: "translate3d(0,0,0)" }}
+                >
+                  <span className="oa-rail-exit block">
+                    <span className="block aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted ring-1 ring-white/10">
+                      <FallbackImage
+                        sources={[
+                          coverUrl(slides[exitingIndex]),
+                          slides[exitingIndex].coverImage?.large,
+                        ]}
+                        className="h-full w-full object-cover"
+                      />
+                    </span>
+                  </span>
+                </span>
+              ) : null}
               {queue.map(({ show, index }, position) => {
                 const isActive = position === 0;
                 return (
@@ -510,44 +541,50 @@ export function HomeHeroCarousel({ onTintChange }: { onTintChange?: (color: stri
                     }
                     title={displayTitle(show)}
                     onClick={() => goTo(index)}
-                    className={cn(
-                      "group/poster relative flex shrink-0 flex-col gap-2 text-left transition-[width,opacity] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-                      isActive ? "w-28 xl:w-32" : "w-16 opacity-55 hover:opacity-100 xl:w-20",
-                      // Fewer posters on narrower windows, so the title keeps its room.
-                      position === 2 && "hidden xl:flex",
-                      position >= 3 && "hidden 2xl:flex"
-                    )}
+                    data-pos={position}
+                    className="oa-rail-slot group/poster text-left"
+                    style={{ "--pos": position } as React.CSSProperties}
                   >
-                    <span
-                      className="block aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted ring-1 ring-white/10 transition-shadow duration-500"
-                      style={
-                        isActive
-                          ? { boxShadow: `0 0 0 2px ${tint}, 0 24px 60px -18px ${tint}` }
-                          : undefined
-                      }
-                    >
-                      <FallbackImage
-                        sources={[coverUrl(show), show.coverImage?.large]}
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover/poster:scale-105 motion-reduce:transition-none"
-                      />
-                    </span>
-                    {isActive ? (
-                      // Time until the next slide; pauses with the carousel.
-                      <span className="relative block h-1 overflow-hidden rounded-full bg-foreground/20">
-                        <span
-                          key={activeIndex}
-                          className="absolute inset-0 origin-left rounded-full motion-reduce:hidden"
-                          style={{
-                            backgroundColor: tint,
-                            animation: `oa-fill ${ROTATE_MS}ms linear forwards`,
-                            animationPlayState: paused ? "paused" : "running",
-                          }}
+                    <span className="oa-rail-enter flex flex-col gap-2">
+                      <span
+                        className="relative block aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted ring-1 ring-white/10 transition-shadow duration-500"
+                        style={
+                          isActive
+                            ? { boxShadow: `0 0 0 2px ${tint}, 0 24px 60px -18px ${tint}` }
+                            : undefined
+                        }
+                      >
+                        <FallbackImage
+                          sources={[coverUrl(show), show.coverImage?.large]}
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover/poster:scale-105 motion-reduce:transition-none"
                         />
+                        {isActive ? (
+                          // One light sweep when a poster takes the lead.
+                          <span
+                            key={`shine-${activeIndex}`}
+                            aria-hidden
+                            className="oa-rail-shine pointer-events-none absolute inset-0"
+                          />
+                        ) : null}
                       </span>
-                    ) : (
-                      // Same height as the progress bar, so every poster shares one bottom edge.
-                      <span aria-hidden className="block h-1" />
-                    )}
+                      {isActive ? (
+                        // Time until the next slide; pauses with the carousel.
+                        <span className="relative block h-1 overflow-hidden rounded-full bg-foreground/20">
+                          <span
+                            key={activeIndex}
+                            className="absolute inset-0 origin-left rounded-full motion-reduce:hidden"
+                            style={{
+                              backgroundColor: tint,
+                              animation: `oa-fill ${ROTATE_MS}ms linear forwards`,
+                              animationPlayState: paused ? "paused" : "running",
+                            }}
+                          />
+                        </span>
+                      ) : (
+                        // Same height as the progress bar, so every poster shares one bottom edge.
+                        <span aria-hidden className="block h-1" />
+                      )}
+                    </span>
                   </button>
                 );
               })}
