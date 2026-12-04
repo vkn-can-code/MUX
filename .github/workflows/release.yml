@@ -81,6 +81,35 @@ jobs:
         run: npm run download-ffmpeg
         working-directory: desktop
 
+      # macOS: sign with MUX's own certificate instead of ad hoc. A fixed identity
+      # lets macOS keep the Keychain "Always Allow" answer across updates. The cert
+      # is self-signed, so it's trusted for code signing on this runner only.
+      - name: Set up Mac signing certificate
+        if: runner.os == 'macOS'
+        env:
+          CERT_P12: ${{ secrets.MUX_MAC_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.MUX_MAC_CERT_PASSWORD }}
+        run: |
+          if [ -z "$CERT_P12" ]; then
+            echo "::error::MUX_MAC_CERT_P12 is not set"; exit 1
+          fi
+          KC="$RUNNER_TEMP/mux-signing.keychain-db"
+          KC_PASS="$(openssl rand -hex 16)"
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/mux.p12"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          security import "$RUNNER_TEMP/mux.p12" -k "$KC" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          openssl pkcs12 -in "$RUNNER_TEMP/mux.p12" -passin env:CERT_PASSWORD -clcerts -nokeys -out "$RUNNER_TEMP/mux.crt" 2>/dev/null \
+            || openssl pkcs12 -legacy -in "$RUNNER_TEMP/mux.p12" -passin env:CERT_PASSWORD -clcerts -nokeys -out "$RUNNER_TEMP/mux.crt"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/mux.crt"
+          rm -f "$RUNNER_TEMP/mux.p12"
+          security find-identity -v -p codesigning "$KC"
+          echo "MUX_MAC_SIGN_IDENTITY=MUX Code Signing" >> "$GITHUB_ENV"
+          echo "MUX_MAC_SIGN_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+
       # Packaging sometimes fails on the first try with "Response code 618
       # (jwt:expired)" while downloading from GitHub; a retry gets a fresh link.
       # The failure happens before anything is uploaded, so retrying is safe.

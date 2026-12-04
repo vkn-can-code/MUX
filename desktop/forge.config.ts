@@ -97,7 +97,8 @@ const config: ForgeConfig = {
   ],
   hooks: {
     /**
-     * Re-sign the macOS app ad-hoc as the last packaging step. The fuses plugin
+     * Re-sign the macOS app as the last packaging step (MUX's certificate in CI,
+     * ad hoc locally). The fuses plugin
      * signs the Electron binary early, then the packager rewrites Info.plist (name,
      * version, URL scheme), which invalidates that signature. Apple silicon refuses
      * to run apps with a broken signature and macOS reports them as "damaged".
@@ -118,8 +119,26 @@ const config: ForgeConfig = {
           if (hasArchFfmpeg) {
             await copyFile(archFfmpeg, path.join(appPath, "Contents", "Resources", "ffmpeg"));
           }
-          await execFileAsync("codesign", ["--force", "--deep", "--sign", "-", appPath]);
+          // MUX's own certificate in CI (stable identity: the Keychain remembers
+          // "Always Allow" across updates); ad hoc for local builds.
+          const identity = process.env.MUX_MAC_SIGN_IDENTITY?.trim();
+          if (!identity && process.env.GITHUB_ACTIONS) {
+            throw new Error("MUX_MAC_SIGN_IDENTITY is not set: refusing an ad-hoc signed release.");
+          }
+          const keychain = process.env.MUX_MAC_SIGN_KEYCHAIN?.trim();
+          await execFileAsync("codesign", [
+            "--force",
+            "--deep",
+            "--sign",
+            identity || "-",
+            ...(keychain ? ["--keychain", keychain] : []),
+            appPath,
+          ]);
           await execFileAsync("codesign", ["--verify", "--deep", "--strict", appPath]);
+          if (identity) {
+            const { stderr } = await execFileAsync("codesign", ["-dr", "-", appPath]);
+            console.log(`[sign] ${app}: ${stderr.trim().split("\n").pop() ?? ""}`);
+          }
         }
       }
     },
