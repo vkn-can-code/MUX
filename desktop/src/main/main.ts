@@ -128,7 +128,7 @@ function startApp() {
   registerListeners();
   void startStreamProxy().then(() => {
     createWindow();
-    // Update checks (every 6h) and new-episode alerts, unless offline mode is on.
+    // Update checks (launch, hourly, on focus) and new-episode alerts, unless offline mode is on.
     startBackgroundJobs();
     const initialDeepLink = findDeepLinkArg(process.argv);
     if (initialDeepLink) {

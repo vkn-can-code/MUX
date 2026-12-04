@@ -230,7 +230,7 @@ export function UpdateSettingsSection() {
               ? `Version ${state.version} is downloaded. Restart to finish.`
               : state.status === "error"
                 ? `Couldn't update: ${state.message}`
-                : "Checks GitHub each time MUX opens, and every 6 hours while it's open.";
+                : "Checks GitHub when MUX opens, and every hour while it's open.";
 
   return (
     <section className="flex flex-col gap-4 rounded-xl border border-border p-5">

@@ -15,7 +15,8 @@ import type { UpdaterState } from "@/shared/app-update-types";
 /**
  * In-app updates from GitHub Releases.
  *
- * - Checks the latest (non-prerelease) GitHub release on every launch and every 6 hours.
+ * - Checks the latest (non-prerelease) GitHub release on every launch, every hour, and
+ *   when the window regains focus after 15 minutes, so a new release shows up soon.
  * - Windows: Squirrel.Windows (Electron's autoUpdater) pointed at the release's
  *   RELEASES/.nupkg files. Works unsigned.
  * - macOS: Electron's autoUpdater requires a signed app, which Openanime isn't, so
@@ -26,7 +27,9 @@ import type { UpdaterState } from "@/shared/app-update-types";
  */
 
 const GITHUB_REPO = "vkn-can-code/MUX";
-const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const CHECK_INTERVAL_MS = 60 * 60 * 1000;
+/** Switching back to MUX re-checks when the last check is older than this. */
+const FOCUS_RECHECK_AFTER_MS = 15 * 60 * 1000;
 /** Every launch checks, a moment after the window has loaded so startup stays fast. */
 const FIRST_CHECK_DELAY_MS = 3 * 1000;
 export const UPDATER_STATE_EVENT = "updater:state";
@@ -55,6 +58,7 @@ let stagedAppPath: string | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 let firstTimer: ReturnType<typeof setTimeout> | null = null;
 let windowsListenersAdded = false;
+let lastCheckStartedAt = 0;
 
 function setState(next: Partial<UpdaterState> & { status: UpdaterState["status"] }): void {
   state = { currentVersion: app.getVersion(), ...next } as UpdaterState;
@@ -203,7 +207,9 @@ function macAsset(): ReleaseAsset | null {
 
 export async function checkForUpdates(): Promise<UpdaterState> {
   if (state.status === "downloading" || state.status === "ready") return state;
-  setState({ status: "checking" });
+  lastCheckStartedAt = Date.now();
+  // Keep an update card that's already showing on screen while re-checking.
+  if (state.status !== "available") setState({ status: "checking" });
   try {
     latest = await fetchLatestRelease();
   } catch (err) {
@@ -397,13 +403,22 @@ export async function installUpdate(): Promise<void> {
   }
 }
 
+/** Window focus: re-check if the last check is stale (only while the updater runs). */
+function onWindowFocus(): void {
+  if (!timer || state.status === "checking") return;
+  if (Date.now() - lastCheckStartedAt < FOCUS_RECHECK_AFTER_MS) return;
+  void checkForUpdates();
+}
+
 export function startUpdater(): void {
   if (timer) return;
+  app.on("browser-window-focus", onWindowFocus);
   firstTimer = setTimeout(() => void checkForUpdates(), FIRST_CHECK_DELAY_MS);
   timer = setInterval(() => void checkForUpdates(), CHECK_INTERVAL_MS);
 }
 
 export function stopUpdater(): void {
+  app.removeListener("browser-window-focus", onWindowFocus);
   if (firstTimer) clearTimeout(firstTimer);
   if (timer) clearInterval(timer);
   firstTimer = null;
