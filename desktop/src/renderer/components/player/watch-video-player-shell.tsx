@@ -6,22 +6,29 @@ import {
   Loader2,
   RefreshCw,
   SkipForward,
+  Type,
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 
 import { usePlayerPreferences } from "@/renderer/lib/player-preferences";
+import {
+  SUBTITLE_OFFSET_LIMIT_SEC,
+  readShowPlaybackPrefs,
+  updateShowPlaybackPrefs,
+} from "@/renderer/lib/show-playback-prefs";
+import {
+  SUBTITLE_BACKGROUNDS,
+  SUBTITLE_COLORS,
+  SUBTITLE_SIZES,
+  useSubtitlePreferences,
+} from "@/renderer/lib/subtitle-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type { SkipTimeSegment } from "@/shared/skip-times-types";
 
-import { VideoJsReactPlayer, type PlayerSubtitleTrack } from "./videojs-react-player";
 import { Button } from "../ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { type PlayerSubtitleTrack, VideoJsReactPlayer } from "./videojs-react-player";
 
 const watchSelectTriggerClass =
   "h-8 w-[160px] border-white/25 bg-white/[0.12] text-white shadow-sm backdrop-blur-xl ring-offset-0 ring-offset-transparent placeholder:text-white/55 focus:ring-2 focus:ring-white/30 focus:ring-offset-0 hover:bg-white/[0.18] [&>svg]:text-white/75";
@@ -88,6 +95,8 @@ interface WatchVideoPlayerShellProps {
   showError: string | null;
   currentEpisode: number;
   videoRef: React.RefObject<HTMLVideoElement>;
+  /** Show id: speed, volume and subtitle offset are remembered per show. */
+  showKey?: string | null;
   subtitleTracks?: PlayerSubtitleTrack[];
   streamQualities?: Array<{ id: string; label: string }>;
   selectedQuality?: string | null;
@@ -131,6 +140,7 @@ export function WatchVideoPlayerShell({
   showError,
   currentEpisode,
   videoRef,
+  showKey,
   subtitleTracks,
   streamQualities,
   selectedQuality,
@@ -164,6 +174,45 @@ export function WatchVideoPlayerShell({
   const [activeSubtitleLabel, setActiveSubtitleLabel] = useState<string | null>(null);
   const [activeSkipSegment, setActiveSkipSegment] = useState<SkipTimeSegment | null>(null);
   const [isSourceSelectOpen, setIsSourceSelectOpen] = useState(false);
+  const [isSubtitleStyleOpen, setIsSubtitleStyleOpen] = useState(false);
+  const [subtitlePrefs, updateSubtitlePrefs] = useSubtitlePreferences();
+  const [subtitleOffset, setSubtitleOffset] = useState(
+    () => readShowPlaybackPrefs(showKey).subtitleOffsetSec ?? 0
+  );
+  useEffect(() => {
+    setSubtitleOffset(readShowPlaybackPrefs(showKey).subtitleOffsetSec ?? 0);
+  }, [showKey]);
+  const changeSubtitleOffset = (next: number) => {
+    const clamped = Math.max(
+      -SUBTITLE_OFFSET_LIMIT_SEC,
+      Math.min(SUBTITLE_OFFSET_LIMIT_SEC, Math.round(next * 10) / 10)
+    );
+    setSubtitleOffset(clamped);
+    updateShowPlaybackPrefs(showKey, { subtitleOffsetSec: clamped });
+  };
+
+  // Speed and volume are remembered per show: restored when a stream loads,
+  // saved whenever they change.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !playUrl || !showKey) return;
+    const restore = () => {
+      const saved = readShowPlaybackPrefs(showKey);
+      if (saved.speed != null) video.playbackRate = saved.speed;
+      if (saved.volume != null) video.volume = saved.volume;
+    };
+    restore();
+    const onRate = () => updateShowPlaybackPrefs(showKey, { speed: video.playbackRate });
+    const onVolume = () => updateShowPlaybackPrefs(showKey, { volume: video.volume });
+    video.addEventListener("loadedmetadata", restore);
+    video.addEventListener("ratechange", onRate);
+    video.addEventListener("volumechange", onVolume);
+    return () => {
+      video.removeEventListener("loadedmetadata", restore);
+      video.removeEventListener("ratechange", onRate);
+      video.removeEventListener("volumechange", onVolume);
+    };
+  }, [videoRef, playUrl, streamRevision, showKey]);
   const [prefs, updatePrefs] = usePlayerPreferences();
   const autoNextEnabled = prefs.autoplayNext;
   const prefsRef = useRef(prefs);
@@ -200,8 +249,7 @@ export function WatchVideoPlayerShell({
       );
       if (autoTarget) {
         autoSkipped.add(autoTarget.startSec);
-        const runsToEnd =
-          Number.isFinite(video.duration) && video.duration - autoTarget.endSec < 3;
+        const runsToEnd = Number.isFinite(video.duration) && video.duration - autoTarget.endSec < 3;
         if (autoTarget.kind === "outro" && runsToEnd && onPlayNextEpisodeRef.current) {
           // Let the autoplay countdown (or the end screen) take over.
           video.currentTime = Math.max(0, video.duration - 0.25);
@@ -212,8 +260,7 @@ export function WatchVideoPlayerShell({
         return;
       }
       // Hide the button for the last second so it doesn't flash as the segment ends.
-      const segment =
-        skipSegments.find((s) => t >= s.startSec && t < s.endSec - 1) ?? null;
+      const segment = skipSegments.find((s) => t >= s.startSec && t < s.endSec - 1) ?? null;
       setActiveSkipSegment((current) =>
         current?.startSec === segment?.startSec && current?.kind === segment?.kind
           ? current
@@ -333,9 +380,7 @@ export function WatchVideoPlayerShell({
       setActiveSubtitleLabel((current) => {
         if (current != null) return current;
         return (
-          subtitleTracks.find((track) => track.default)?.label ??
-          subtitleTracks[0]?.label ??
-          null
+          subtitleTracks.find((track) => track.default)?.label ?? subtitleTracks[0]?.label ?? null
         );
       });
     };
@@ -431,6 +476,7 @@ export function WatchVideoPlayerShell({
     arePlayerControlsVisible ||
     isTopChromeHovered ||
     isSubtitleSelectOpen ||
+    isSubtitleStyleOpen ||
     isQualitySelectOpen ||
     isSourceSelectOpen;
 
@@ -495,6 +541,7 @@ export function WatchVideoPlayerShell({
               src={playUrl}
               subtitleTracks={subtitleTracks}
               activeSubtitleLabel={activeSubtitleLabel}
+              subtitleOffsetSec={subtitleOffset}
               className="absolute inset-0 h-full w-full object-contain bg-black"
               onLoadedMetadata={onLoadedMetadata}
               onPause={onPause}
@@ -524,7 +571,10 @@ export function WatchVideoPlayerShell({
                 </Button>
               </div>
             ) : null}
-            {activeSkipSegment && !autoSkipNotice && autoNextSecondsLeft == null && !playbackError ? (
+            {activeSkipSegment &&
+            !autoSkipNotice &&
+            autoNextSecondsLeft == null &&
+            !playbackError ? (
               <div
                 key={`skip-${activeSkipSegment.startSec}`}
                 className={cn("absolute bottom-20 right-6 z-30", overlayEnterClass)}
@@ -672,7 +722,10 @@ export function WatchVideoPlayerShell({
               onOpenChange={setIsSourceSelectOpen}
               disabled={loadingEpisode || sourceSwitching}
             >
-              <SelectTrigger className={cn(watchSelectTriggerClass, "w-[140px]")} title="Stream source">
+              <SelectTrigger
+                className={cn(watchSelectTriggerClass, "w-[140px]")}
+                title="Stream source"
+              >
                 {sourceSwitching ? (
                   <span className="flex items-center gap-2">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -747,11 +800,7 @@ export function WatchVideoPlayerShell({
               </SelectTrigger>
               <SelectContent className={watchSelectContentClass}>
                 {streamQualities.map((quality) => (
-                  <SelectItem
-                    key={quality.id}
-                    value={quality.id}
-                    className={watchSelectItemClass}
-                  >
+                  <SelectItem key={quality.id} value={quality.id} className={watchSelectItemClass}>
                     {quality.label}
                   </SelectItem>
                 ))}
@@ -786,6 +835,104 @@ export function WatchVideoPlayerShell({
               </SelectContent>
             </Select>
           ) : null}
+          {subtitleTracks && subtitleTracks.length > 0 ? (
+            <Popover open={isSubtitleStyleOpen} onOpenChange={setIsSubtitleStyleOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={loadingEpisode || !playUrl}
+                  className="h-8 w-8 shrink-0 border border-white/25 bg-white/[0.12] p-0 text-white shadow-sm hover:bg-white/[0.18] hover:text-white"
+                  title="Subtitle style and timing"
+                  aria-label="Subtitle style and timing"
+                >
+                  <Type className="h-3.5 w-3.5" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                side="top"
+                align="end"
+                className="w-72 space-y-4 border-white/15 bg-black/90 text-white"
+              >
+                <SubtitleOptionRow
+                  label="Size"
+                  options={SUBTITLE_SIZES}
+                  value={subtitlePrefs.size}
+                  onChange={(size) => updateSubtitlePrefs({ size })}
+                />
+                <div className="space-y-1.5">
+                  <p className="text-xs text-white/60">Colour</p>
+                  <div className="flex gap-2">
+                    {SUBTITLE_COLORS.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        title={c.label}
+                        aria-label={c.label}
+                        aria-pressed={subtitlePrefs.color === c.id}
+                        onClick={() => updateSubtitlePrefs({ color: c.id })}
+                        className={cn(
+                          "h-7 w-7 rounded-full border-2 transition-transform",
+                          subtitlePrefs.color === c.id
+                            ? "scale-110 border-white"
+                            : "border-white/20 hover:border-white/50"
+                        )}
+                        style={{ backgroundColor: c.css }}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <SubtitleOptionRow
+                  label="Background"
+                  options={SUBTITLE_BACKGROUNDS}
+                  value={subtitlePrefs.background}
+                  onChange={(background) => updateSubtitlePrefs({ background })}
+                />
+                <div className="space-y-1.5">
+                  <p className="text-xs text-white/60">Timing (this show)</p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs text-white hover:bg-white/15 hover:text-white"
+                      onClick={() => changeSubtitleOffset(subtitleOffset - 0.5)}
+                    >
+                      −0.5s
+                    </Button>
+                    <span className="min-w-[4.5rem] text-center font-mono text-sm tabular-nums">
+                      {subtitleOffset > 0 ? "+" : ""}
+                      {subtitleOffset.toFixed(1)}s
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs text-white hover:bg-white/15 hover:text-white"
+                      onClick={() => changeSubtitleOffset(subtitleOffset + 0.5)}
+                    >
+                      +0.5s
+                    </Button>
+                    {subtitleOffset !== 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="ml-auto h-7 px-2 text-xs text-white/70 hover:bg-white/15 hover:text-white"
+                        onClick={() => changeSubtitleOffset(0)}
+                      >
+                        Reset
+                      </Button>
+                    ) : null}
+                  </div>
+                  <p className="text-[11px] text-white/50">
+                    Subtitles too early? Add time. Too late? Remove time.
+                  </p>
+                </div>
+              </PopoverContent>
+            </Popover>
+          ) : null}
           {onDownload ? (
             <Button
               type="button"
@@ -815,6 +962,43 @@ export function WatchVideoPlayerShell({
             </Button>
           ) : null}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Segmented choice used in the subtitle popover. */
+function SubtitleOptionRow<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: Array<{ id: T; label: string }>;
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs text-white/60">{label}</p>
+      <div className="flex rounded-lg border border-white/15 p-0.5">
+        {options.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={value === option.id}
+            onClick={() => onChange(option.id)}
+            className={cn(
+              "flex-1 rounded-md px-2 py-1 text-xs transition-colors",
+              value === option.id
+                ? "bg-white text-black"
+                : "text-white/75 hover:bg-white/10 hover:text-white"
+            )}
+          >
+            {option.label}
+          </button>
+        ))}
       </div>
     </div>
   );

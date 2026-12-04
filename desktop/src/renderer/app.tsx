@@ -13,6 +13,7 @@ import { initI18n } from "@/renderer/helpers/i18n/i18n";
 import { updateAppLanguage } from "@/renderer/helpers/i18n/language-helpers";
 import { applyStoredThemeClass, syncThemeWithLocal } from "@/renderer/helpers/theme/theme-helper";
 import SidebarLayout from "@/renderer/layouts/sidebar-layout";
+import { applySubtitleStyle } from "@/renderer/lib/subtitle-preferences";
 import { WelcomePage } from "@/renderer/pages/welcome-page";
 
 /*
@@ -55,6 +56,8 @@ export default function App() {
 
   useEffect(() => {
     void syncThemeWithLocal();
+    // Subtitle look from Settings (a small video::cue stylesheet).
+    applySubtitleStyle();
     void updateAppLanguage(i18n);
   }, []);
 

@@ -1154,6 +1154,7 @@ export function WatchPage() {
           showError={showError}
           currentEpisode={currentEpisode}
           videoRef={videoRef}
+          showKey={episode?.id ?? null}
           subtitleTracks={subtitleTracks}
           streamQualities={streamQualities}
           selectedQuality={selectedQuality}

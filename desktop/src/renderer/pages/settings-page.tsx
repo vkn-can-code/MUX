@@ -16,6 +16,14 @@ import { UpdateSettingsSection } from "@/renderer/components/update-prompt";
 import { useNotifications } from "@/renderer/hooks/use-notifications";
 import { useOffline } from "@/renderer/hooks/use-offline";
 import { WATCHED_PERCENT_OPTIONS, usePlayerPreferences } from "@/renderer/lib/player-preferences";
+import {
+  SUBTITLE_BACKGROUNDS,
+  SUBTITLE_COLORS,
+  SUBTITLE_SIZES,
+  subtitleCueStyle,
+  useSubtitlePreferences,
+} from "@/renderer/lib/subtitle-preferences";
+import { cn } from "@/renderer/lib/utils";
 import type { NotificationSettings } from "@/shared/notification-types";
 import {
   STREAM_PROVIDER_LABELS,
@@ -101,6 +109,98 @@ function PerformancePanel() {
 }
 
 /** Offline mode / battery saver toggle (on screen only when the network is down). */
+function SubtitleSettingsSection() {
+  const [subs, updateSubs] = useSubtitlePreferences();
+  const cue = subtitleCueStyle(subs);
+  const segmented = <T extends string>(
+    options: Array<{ id: T; label: string }>,
+    value: T,
+    onChange: (v: T) => void
+  ) => (
+    <div className="flex rounded-lg border border-border p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          aria-pressed={value === o.id}
+          onClick={() => onChange(o.id)}
+          className={cn(
+            "rounded-md px-3 py-1 text-xs transition-colors",
+            value === o.id
+              ? "bg-foreground text-background"
+              : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <section className="rounded-xl border border-border p-5 flex flex-col gap-4">
+      <div className="space-y-1 min-w-0">
+        <h2 className="text-sm font-medium">Subtitles</h2>
+        <p className="text-sm text-muted-foreground">
+          How subtitles look in the player. Timing can be adjusted per show from the player (the Aa
+          button).
+        </p>
+      </div>
+      {/* Live preview on a dark frame, like the player. */}
+      <div className="flex h-24 items-end justify-center rounded-lg bg-gradient-to-b from-zinc-700 to-zinc-900 p-3">
+        <span
+          className="rounded px-1.5"
+          style={{
+            color: cue.color,
+            background: cue.background,
+            textShadow: cue.textShadow,
+            fontSize:
+              subs.size === "small"
+                ? 14
+                : subs.size === "medium"
+                  ? 17
+                  : subs.size === "large"
+                    ? 21
+                    : 25,
+          }}
+        >
+          One more episode. We won&apos;t tell.
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm">Size</p>
+        {segmented(SUBTITLE_SIZES, subs.size, (size) => updateSubs({ size }))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm">Colour</p>
+        <div className="flex gap-2">
+          {SUBTITLE_COLORS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              title={c.label}
+              aria-label={c.label}
+              aria-pressed={subs.color === c.id}
+              onClick={() => updateSubs({ color: c.id })}
+              className={cn(
+                "h-7 w-7 rounded-full border-2 transition-transform",
+                subs.color === c.id ? "scale-110 border-foreground" : "border-border"
+              )}
+              style={{ backgroundColor: c.css }}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm">Background</p>
+        {segmented(SUBTITLE_BACKGROUNDS, subs.background, (background) =>
+          updateSubs({ background })
+        )}
+      </div>
+    </section>
+  );
+}
+
 function OfflineModeSection() {
   const { offlineMode, setOfflineMode } = useOffline();
   return (
@@ -626,6 +726,8 @@ export function SettingsPage() {
           </Select>
         </div>
       </section>
+
+      <SubtitleSettingsSection />
 
       <OfflineModeSection />
 

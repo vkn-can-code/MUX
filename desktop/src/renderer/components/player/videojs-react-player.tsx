@@ -43,6 +43,8 @@ interface VideoJsReactPlayerProps {
   subtitleTracks?: PlayerSubtitleTrack[];
   /** Label of the single active subtitle track, or null for off. */
   activeSubtitleLabel?: string | null;
+  /** Shift subtitles by this many seconds (positive = later). */
+  subtitleOffsetSec?: number;
   onLoadedMetadata?: React.ReactEventHandler<HTMLVideoElement>;
   onPause?: React.ReactEventHandler<HTMLVideoElement>;
   onEnded?: React.ReactEventHandler<HTMLVideoElement>;
@@ -83,6 +85,27 @@ function applyActiveSubtitle(
     if (textTrack.mode !== nextMode) {
       textTrack.mode = nextMode;
     }
+  }
+}
+
+/** Offset already applied to each track's cues, so changes apply as a delta. */
+const appliedCueOffsets = new WeakMap<TextTrack, number>();
+
+/** Moves every loaded subtitle cue so the track matches `offsetSec`. */
+function applySubtitleOffset(video: HTMLVideoElement, offsetSec: number): void {
+  const textTracks = video.textTracks;
+  for (let i = 0; i < textTracks.length; i++) {
+    const track = textTracks[i];
+    if (!track || track.kind !== "subtitles" || !track.cues || track.cues.length === 0) continue;
+    const delta = offsetSec - (appliedCueOffsets.get(track) ?? 0);
+    if (delta === 0) continue;
+    for (let j = 0; j < track.cues.length; j++) {
+      const cue = track.cues[j];
+      if (!cue) continue;
+      cue.startTime = Math.max(0, cue.startTime + delta);
+      cue.endTime = Math.max(cue.startTime, cue.endTime + delta);
+    }
+    appliedCueOffsets.set(track, offsetSec);
   }
 }
 
@@ -206,6 +229,7 @@ export function VideoJsReactPlayer({
   videoRef,
   subtitleTracks,
   activeSubtitleLabel = null,
+  subtitleOffsetSec = 0,
   onLoadedMetadata,
   onPause,
   onEnded,
@@ -287,6 +311,28 @@ export function VideoJsReactPlayer({
     video.textTracks.addEventListener("change", onChange);
     return () => {
       video.textTracks.removeEventListener("change", onChange);
+    };
+  }, [videoRef, src, tracksKey]);
+
+  // Subtitle timing offset: applied now, and again whenever a track's cues load
+  // (cues only exist once a track is enabled and its file has been fetched).
+  const subtitleOffsetRef = useRef(subtitleOffsetSec);
+  subtitleOffsetRef.current = subtitleOffsetSec;
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    applySubtitleOffset(video, subtitleOffsetSec);
+  }, [subtitleOffsetSec, videoRef, src, tracksKey, activeSubtitleLabel]);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const reapply = () => applySubtitleOffset(video, subtitleOffsetRef.current);
+    // <track> load events don't bubble, so listen in the capture phase.
+    video.addEventListener("load", reapply, true);
+    video.textTracks.addEventListener("change", reapply);
+    return () => {
+      video.removeEventListener("load", reapply, true);
+      video.textTracks.removeEventListener("change", reapply);
     };
   }, [videoRef, src, tracksKey]);
 
