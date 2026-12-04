@@ -1,6 +1,7 @@
-import { ArrowDownToLine, CheckCircle2, Loader2, RefreshCw, RotateCw, X } from "lucide-react";
+import { ArrowDownToLine, RefreshCw, RotateCw, X } from "lucide-react";
 import React, { useState } from "react";
 
+import { BrandMark } from "@/renderer/components/brand-mark";
 import { Button } from "@/renderer/components/ui/button";
 import { useUpdater } from "@/renderer/hooks/use-updater";
 import { cn } from "@/renderer/lib/utils";
@@ -93,8 +94,25 @@ function UpdateActions({ state, compact = false }: { state: UpdaterState; compac
 }
 
 /**
+ * Up to three bullet points from the release notes ("- item" lines), else null.
+ * Stops at the "Download" section, which only lists the installer files.
+ */
+function noteBullets(notes: string): string[] | null {
+  const lines = notes.split("\n").map((line) => line.trim());
+  const downloadAt = lines.findIndex((line) => /^download\b/i.test(line));
+  const bullets = (downloadAt >= 0 ? lines.slice(0, downloadAt) : lines)
+    .filter((line) => line.startsWith("- "))
+    .map((line) => line.slice(2).trim())
+    .filter(Boolean);
+  return bullets.length > 0 ? bullets.slice(0, 3) : null;
+}
+
+/**
  * Bottom-right card when an update is available, downloading, or ready.
  * "Later" hides it for that version until the next one ships.
+ *
+ * Kept cheap to render: solid background (no backdrop blur), and the only motion is
+ * transform/opacity (entry slide, the progress bar's scaleX), which the GPU composites.
  */
 export function UpdatePrompt() {
   const state = useUpdater();
@@ -122,91 +140,139 @@ export function UpdatePrompt() {
     }
   };
 
+  const eyebrow =
+    state.status === "available"
+      ? "Update available"
+      : state.status === "downloading"
+        ? (state.phase ?? "Downloading")
+        : state.status === "ready"
+          ? "Ready to install"
+          : "Update failed";
+  const percent = state.status === "downloading" ? state.percent : null;
+  const bullets = state.status === "available" && state.notes ? noteBullets(state.notes) : null;
+
   return (
     <div
       role="status"
-      className="fixed bottom-5 right-5 z-[60] w-[22rem] rounded-2xl border border-border bg-background/95 p-4 shadow-2xl shadow-black/40 backdrop-blur-xl animate-in fade-in-0 slide-in-from-bottom-4 duration-300 motion-reduce:animate-none"
+      className="fixed bottom-5 right-5 z-[60] w-[23rem] overflow-hidden rounded-2xl border border-border bg-background shadow-2xl shadow-black/50 animate-in fade-in-0 slide-in-from-bottom-4 duration-300 motion-reduce:animate-none"
     >
-      <div className="flex items-start gap-3">
-        <span
-          className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
-            state.status === "error"
-              ? "bg-destructive/15 text-destructive"
-              : "bg-primary/15 text-primary"
-          )}
-        >
-          {state.status === "ready" ? (
-            <CheckCircle2 className="h-5 w-5" />
-          ) : state.status === "downloading" ? (
-            <Loader2 className="h-5 w-5 animate-spin" />
+      {/* Top edge: a Volt accent line that becomes the download progress bar. */}
+      <div className="relative h-[3px] w-full overflow-hidden bg-[hsl(var(--volt))]/15">
+        {state.status === "downloading" ? (
+          percent == null ? (
+            <div className="oa-indeterminate h-full w-1/3 bg-[hsl(var(--volt))]" />
           ) : (
-            <ArrowDownToLine className="h-5 w-5" />
-          )}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold">
-            {state.status === "available"
-              ? `MUX ${state.version} is available`
-              : state.status === "downloading"
-                ? `Downloading ${state.version}${state.percent != null ? `, ${state.percent}%` : "..."}`
-                : state.status === "ready"
-                  ? `MUX ${state.version} is ready`
-                  : "Update failed"}
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {state.status === "available"
-              ? state.canInstall
-                ? `You have ${state.currentVersion}.${state.sizeMb ? ` ${state.sizeMb} MB download.` : ""}`
-                : state.reason
-              : state.status === "downloading"
-                ? (state.phase ?? "You can keep watching while it downloads.")
-                : state.status === "ready"
-                  ? "Restart MUX to finish updating. It takes a few seconds."
-                  : state.status === "error"
-                    ? state.message
-                    : null}
-          </p>
-        </div>
-        {state.status !== "downloading" ? (
-          <button
-            type="button"
-            onClick={dismiss}
-            aria-label="Hide update notice"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        ) : null}
+            <div
+              className="h-full w-full origin-left bg-[hsl(var(--volt))] transition-transform duration-300 ease-out"
+              style={{ transform: `scaleX(${percent / 100})` }}
+            />
+          )
+        ) : (
+          <div
+            className={cn(
+              "h-full w-full",
+              state.status === "error" ? "bg-destructive" : "bg-[hsl(var(--volt))]"
+            )}
+          />
+        )}
       </div>
 
-      {state.status === "available" && state.notes ? (
-        <p className="mt-3 line-clamp-3 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
-          {state.notes}
-        </p>
-      ) : null}
-      {state.status === "downloading" ? (
-        <div className="mt-3">
-          <UpdateProgress percent={state.percent} />
-        </div>
-      ) : null}
-
-      {state.status !== "downloading" ? (
-        <div className="mt-4 flex items-center justify-end gap-2">
-          {state.status === "available" || state.status === "ready" ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={dismiss}
-              className="rounded-full"
+      <div className="p-4">
+        <div className="flex items-start gap-3">
+          <BrandMark tile className="h-11 w-11 rounded-xl" />
+          <div className="min-w-0 flex-1">
+            <p
+              className={cn(
+                "text-[10px] font-semibold uppercase tracking-[0.14em]",
+                state.status === "error" ? "text-destructive" : "text-primary"
+              )}
             >
-              Later
-            </Button>
+              {eyebrow}
+            </p>
+            <div className="mt-0.5 flex items-baseline gap-2">
+              <p className="font-display text-lg font-bold leading-tight tracking-tight">
+                {version ? `MUX ${version}` : "MUX"}
+              </p>
+              {state.status === "downloading" && percent != null ? (
+                <span className="font-mono text-sm tabular-nums text-muted-foreground">
+                  {percent}%
+                </span>
+              ) : null}
+            </div>
+            {version && state.status !== "downloading" ? (
+              <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                {state.currentVersion}
+                <span aria-hidden>→</span>
+                <span className="text-foreground">{version}</span>
+              </p>
+            ) : null}
+          </div>
+          {state.status !== "downloading" ? (
+            <button
+              type="button"
+              onClick={dismiss}
+              aria-label="Hide update notice"
+              className="-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
           ) : null}
-          <UpdateActions state={state} compact />
         </div>
-      ) : null}
+
+        {/* Body: what's new, progress text, or the reason it can't install. */}
+        <div className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          {state.status === "available" ? (
+            bullets ? (
+              <ul className="space-y-1.5">
+                {bullets.map((item) => (
+                  <li key={item} className="flex gap-2">
+                    <span
+                      aria-hidden
+                      className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-[hsl(var(--volt))]"
+                    />
+                    <span className="line-clamp-2">{item}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : state.notes ? (
+              <p className="line-clamp-3 whitespace-pre-line">{state.notes}</p>
+            ) : null
+          ) : state.status === "downloading" ? (
+            <p>You can keep watching while it downloads.</p>
+          ) : state.status === "ready" ? (
+            <p>Restart MUX to finish updating. It takes a few seconds.</p>
+          ) : state.status === "error" ? (
+            <p>{state.message}</p>
+          ) : null}
+          {state.status === "available" && !state.canInstall && state.reason ? (
+            <p className="mt-2 text-foreground/80">{state.reason}</p>
+          ) : null}
+        </div>
+
+        {state.status !== "downloading" ? (
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <span className="text-[11px] tabular-nums text-muted-foreground">
+              {state.status === "available" && state.canInstall && state.sizeMb
+                ? `${state.sizeMb} MB`
+                : ""}
+            </span>
+            <div className="flex items-center gap-2">
+              {state.status === "available" || state.status === "ready" ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={dismiss}
+                  className="rounded-full"
+                >
+                  Later
+                </Button>
+              ) : null}
+              <UpdateActions state={state} compact />
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
