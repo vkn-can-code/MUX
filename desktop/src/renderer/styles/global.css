@@ -518,3 +518,27 @@ h2,
     display: none;
   }
 }
+
+/* Footer caption: each tagline rises in like a subtitle line. */
+@keyframes oa-caption-in {
+  from {
+    opacity: 0;
+    transform: translateY(60%);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+.oa-caption-in {
+  animation: oa-caption-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oa-caption-in {
+    animation: none;
+  }
+}

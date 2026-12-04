@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/renderer/lib/utils";
 
@@ -43,9 +43,36 @@ function FooterMark({ lit }: { lit: boolean }) {
   );
 }
 
+/** Subtitle-style taglines; one shows at a time and cross-fades to the next. */
+const TAGLINES = [
+  "One more episode. We won't tell.",
+  "Skip the intro, never the story.",
+  "Made for the 2 a.m. binge.",
+  "Plot armor sold separately.",
+  "Brewed with ❤️ + 🍵",
+  "Your next arc starts here.",
+  "No filler. Just episodes.",
+];
+const TAGLINE_MS = 6000;
+
+/** Same rule as the episode lists: 90% watched counts as finished. */
+const FINISHED_RATIO = 0.9;
+
+/** App version as an episode tag: 1.0.4 -> "S1 · E04", 1.2.0 -> "S1.2 · E00". */
+function toEpisodeTag(version: string): string | null {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
+  if (!m) return null;
+  const [, major, minor, patch] = m;
+  const season = minor === "0" ? major : `${major}.${minor}`;
+  return `S${season} · E${patch.padStart(2, "0")}`;
+}
+
 export function AppFooter() {
   const [version, setVersion] = useState<string | null>(null);
+  const [finished, setFinished] = useState<number | null>(null);
   const [lit, setLit] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [line, setLine] = useState(() => Math.floor(Math.random() * TAGLINES.length));
   const ref = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -58,12 +85,24 @@ export function AppFooter() {
       .catch(() => {
         // version is optional
       });
+    void window.recentlyWatched
+      .read()
+      .then((entries) => {
+        if (cancelled) return;
+        const count = entries.filter(
+          (e) => e.totalDurationMs > 0 && e.currentDurationMs / e.totalDurationMs >= FINISHED_RATIO
+        ).length;
+        setFinished(count);
+      })
+      .catch(() => {
+        // the stat is optional
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Play the mark's reveal once, when the footer first becomes visible.
+  // Light the mark once on first view; rotate taglines only while visible.
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === "undefined") {
@@ -71,42 +110,68 @@ export function AppFooter() {
       return;
     }
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) {
-        setLit(true);
-        observer.disconnect();
-      }
+      const visible = Boolean(entry?.isIntersecting);
+      setInView(visible);
+      if (visible) setLit(true);
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    if (!inView) return;
+    const still =
+      document.documentElement.classList.contains("oa-saver") ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still) return;
+    const id = setInterval(() => {
+      if (!document.hidden) setLine((i) => (i + 1) % TAGLINES.length);
+    }, TAGLINE_MS);
+    return () => clearInterval(id);
+  }, [inView]);
+
+  const episodeTag = useMemo(() => (version ? toEpisodeTag(version) : null), [version]);
+
   return (
     <footer ref={ref} className="mt-auto w-full pt-8">
       <div className="mx-auto w-full max-w-[1600px] px-8 md:px-12">
         <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-border/60 py-5 text-xs text-muted-foreground">
-          {/* Tagline: the heart beats once on hover. */}
-          <span className="group inline-flex items-center gap-2">
+          <span className="inline-flex min-w-0 items-center gap-2.5">
             <FooterMark lit={lit} />
-            <span>
-              made with{" "}
-              <span className="inline-block origin-center group-hover:animate-[oa-heartbeat_700ms_ease-out_1] motion-reduce:animate-none">
-                ❤️
-              </span>{" "}
-              + 🍵
+            {/* Subtitle-style caption: keyed so each new line plays the fade-in. */}
+            <span className="relative overflow-hidden rounded-md bg-foreground/[0.06] px-2.5 py-1">
+              <span
+                key={line}
+                aria-live="off"
+                className="oa-caption-in block whitespace-nowrap font-medium text-foreground/85"
+              >
+                {TAGLINES[line]}
+              </span>
             </span>
           </span>
 
-          <span aria-hidden className="h-3 w-px bg-border" />
-
-          <span className="text-foreground/80">
-            © {new Date().getFullYear()}{" "}
-            <span className="font-display font-bold tracking-tight">MUX</span>
-          </span>
-
-          {version ? (
+          {finished ? (
             <>
               <span aria-hidden className="h-3 w-px bg-border" />
-              <span className="tabular-nums">v{version}</span>
+              <span>
+                <span className="font-display font-bold tabular-nums text-foreground">
+                  {finished.toLocaleString()}
+                </span>{" "}
+                {finished === 1 ? "episode" : "episodes"} finished
+              </span>
+            </>
+          ) : null}
+
+          {episodeTag ? (
+            <>
+              <span aria-hidden className="h-3 w-px bg-border" />
+              <span
+                title={`MUX v${version ?? ""}`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 font-mono text-[11px] tabular-nums"
+              >
+                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[hsl(var(--volt))]" />
+                {episodeTag}
+              </span>
             </>
           ) : null}
         </div>
