@@ -111,7 +111,8 @@ async function warmFlixcloudBrowser(): Promise<BrowserWindow> {
     show: false,
     webPreferences: {
       partition: FLIXCLOUD_PARTITION,
-      sandbox: false,
+      // OS-sandboxed renderer: these windows load third-party sites (and their ads).
+      sandbox: true,
     },
   });
 

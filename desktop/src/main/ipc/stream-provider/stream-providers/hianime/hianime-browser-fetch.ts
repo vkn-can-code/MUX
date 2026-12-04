@@ -129,7 +129,8 @@ async function warmHianimeBrowser(): Promise<BrowserWindow> {
     show: false,
     webPreferences: {
       partition: HIANIME_PARTITION,
-      sandbox: false,
+      // OS-sandboxed renderer: these windows load third-party sites (and their ads).
+      sandbox: true,
       // Never shown: skip decoding the site's images and loading spellcheck.
       images: false,
       spellcheck: false,

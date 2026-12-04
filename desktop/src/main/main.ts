@@ -137,6 +137,18 @@ function startApp() {
   });
 }
 
+// Hidden scraper windows load third-party pages: they may never open new windows,
+// and may only navigate to web addresses. (MUX's own window has stricter rules,
+// set in createWindow.)
+app.on("web-contents-created", (_event, contents) => {
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  contents.on("will-navigate", (event, url) => {
+    const appUrl = MAIN_WINDOW_VITE_DEV_SERVER_URL ?? "file://";
+    if (url.startsWith(appUrl)) return;
+    if (!/^https?:\/\//i.test(url)) event.preventDefault();
+  });
+});
+
 // Hidden provider windows are destroyed on shutdown so this event can fire
 // after the user closes the visible window. We quit on all platforms.
 app.on("window-all-closed", () => {
