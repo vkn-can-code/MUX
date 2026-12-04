@@ -2,6 +2,7 @@ import React, { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 
 
 import { FallbackImage } from "@/renderer/components/fallback-image";
 import { Skeleton } from "@/renderer/components/ui/skeleton";
+import { useRevealOnce } from "@/renderer/hooks/use-reveal-once";
 import { anilistCoverUrl, anilistMediaTitle } from "@/renderer/lib/anilist-helpers";
 import { cn } from "@/renderer/lib/utils";
 import type { AniListAiringScheduleItem } from "@/shared/types";
@@ -34,7 +35,7 @@ export function OnAirTimeline({
   onOpen: (item: AniListAiringScheduleItem) => void;
 }) {
   const now = useMinuteClock();
-  const scrollRef = useRef<HTMLOListElement>(null);
+  const { ref: scrollRef, reveal } = useRevealOnce<HTMLOListElement>(items != null);
   const nowRef = useRef<HTMLLIElement>(null);
 
   // Open scrolled so the last aired show sits just above the "now" line.
@@ -70,6 +71,8 @@ export function OnAirTimeline({
     rows.push(
       <OnAirRow
         key={item.id}
+        // Stagger outward from the now line, where the list opens scrolled.
+        index={Math.abs(index - markerAt)}
         item={item}
         now={now}
         opening={openingId === item.id}
@@ -82,6 +85,7 @@ export function OnAirTimeline({
   return (
     <ol
       ref={scrollRef}
+      data-reveal={reveal}
       aria-label="Airing today"
       className="oa-fade-y relative max-h-[26rem] overflow-y-auto overscroll-contain px-2 py-2"
     >
@@ -101,18 +105,20 @@ const NowLine = forwardRef<HTMLLIElement, { now: number }>(function NowLine({ no
         {formatTime(now)}
       </span>
       <span aria-hidden className="relative h-px flex-1 bg-primary/70">
-        <span className="absolute -left-1 -top-[3px] h-[7px] w-[7px] rounded-full bg-primary" />
+        <span className="oa-now-dot absolute -left-1 -top-[3px] h-[7px] w-[7px] rounded-full bg-primary" />
       </span>
     </li>
   );
 });
 
 function OnAirRow({
+  index,
   item,
   now,
   opening,
   onOpen,
 }: {
+  index: number;
   item: AniListAiringScheduleItem;
   now: number;
   opening: boolean;
@@ -122,14 +128,16 @@ function OnAirRow({
   const aired = at <= now;
   const minutesAway = Math.round((at - now) / 60_000);
   const title = anilistMediaTitle(item.media);
+  const tint = item.media.coverImage?.color ?? null;
   return (
-    <li>
+    <li className="oa-slide-row" style={{ ["--i" as string]: index }}>
       <button
         type="button"
         onClick={onOpen}
         disabled={opening}
+        style={tint ? { ["--rank-tint" as string]: tint } : undefined}
         className={cn(
-          "group flex w-full items-center gap-2 rounded-lg py-1.5 pr-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait",
+          "oa-tint-row group flex w-full items-center gap-2 rounded-lg py-1.5 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait",
           aired && "text-muted-foreground"
         )}
       >
@@ -138,7 +146,7 @@ function OnAirRow({
         </span>
         <span
           className={cn(
-            "h-12 w-9 shrink-0 overflow-hidden rounded-md bg-muted",
+            "oa-nudge h-12 w-9 shrink-0 overflow-hidden rounded-md bg-muted",
             aired &&
               "opacity-60 grayscale-[0.4] transition-[opacity,filter] group-hover:opacity-100 group-hover:grayscale-0"
           )}
@@ -149,7 +157,7 @@ function OnAirRow({
             className="h-full w-full object-cover"
           />
         </span>
-        <span className="flex min-w-0 flex-1 flex-col">
+        <span className="oa-nudge flex min-w-0 flex-1 flex-col">
           <span
             className={cn(
               "line-clamp-1 text-sm font-medium group-hover:text-primary",

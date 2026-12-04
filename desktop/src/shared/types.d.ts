@@ -279,6 +279,7 @@ export interface AniListListMedia {
   coverImage?: {
     extraLarge?: string | null;
     large?: string | null;
+    color?: string | null;
   } | null;
   bannerImage?: string | null;
   episodes?: number | null;

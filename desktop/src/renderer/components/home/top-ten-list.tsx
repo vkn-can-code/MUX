@@ -2,6 +2,7 @@ import React from "react";
 
 import { FallbackImage } from "@/renderer/components/fallback-image";
 import { Skeleton } from "@/renderer/components/ui/skeleton";
+import { useRevealOnce } from "@/renderer/hooks/use-reveal-once";
 import { cn } from "@/renderer/lib/utils";
 import type { AniListShowDetails } from "@/shared/types";
 
@@ -23,6 +24,7 @@ export function TopTenList({
   openingId: number | null;
   onOpen: (show: AniListShowDetails) => void;
 }) {
+  const { ref, reveal } = useRevealOnce<HTMLOListElement>(shows != null);
   if (shows == null) {
     return (
       <div className="flex flex-col gap-2 p-3" aria-busy="true" aria-label="Loading">
@@ -33,20 +35,25 @@ export function TopTenList({
     );
   }
   return (
-    <ol aria-label="Top 10 this season" className="flex flex-col px-2 py-2">
+    <ol
+      ref={ref}
+      data-reveal={reveal}
+      aria-label="Top 10 this season"
+      className="flex flex-col px-2 py-2"
+    >
       {shows.map((show, i) => {
         const title = showTitle(show);
         const score = show.averageScore ? (show.averageScore / 10).toFixed(1) : null;
         const opening = openingId === show.id;
         return (
-          <li key={show.id}>
+          <li key={show.id} className="oa-slide-row" style={{ ["--i" as string]: i }}>
             <button
               type="button"
               onClick={() => onOpen(show)}
               disabled={opening}
               aria-label={`Number ${i + 1}: ${title}`}
               style={{ ["--rank-tint" as string]: show.coverImage?.color ?? "hsl(var(--primary))" }}
-              className="group flex w-full items-center gap-3 rounded-lg py-1.5 pr-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait"
+              className="oa-tint-row group flex w-full items-center gap-3 rounded-lg py-1.5 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait"
             >
               <span
                 aria-hidden
@@ -58,14 +65,14 @@ export function TopTenList({
               >
                 {i + 1}
               </span>
-              <span className="h-14 w-10 shrink-0 overflow-hidden rounded-md bg-muted ring-1 ring-border">
+              <span className="oa-nudge h-14 w-10 shrink-0 overflow-hidden rounded-md bg-muted ring-1 ring-border">
                 <FallbackImage
                   sources={[show.coverImage?.large, show.coverImage?.extraLarge]}
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />
               </span>
-              <span className="flex min-w-0 flex-1 flex-col">
+              <span className="oa-nudge flex min-w-0 flex-1 flex-col">
                 <span className="line-clamp-2 text-sm font-medium leading-snug group-hover:text-primary">
                   {title}
                 </span>

@@ -755,11 +755,112 @@ h2,
     max-height: 22rem;
   }
 }
+/*
+ * Rail panels, graded per theme. Dark: a faint lit top edge on near-black glass.
+ * Light: paper-white cards lifted off the off-white page by a warm, soft shadow.
+ */
 .oa-rail-panel {
   overflow: hidden;
   border-radius: 1.25rem;
-  background: hsl(var(--card) / 0.45);
-  box-shadow: inset 0 0 0 1px hsl(var(--border) / 0.7);
+  background:
+    linear-gradient(180deg, hsl(0 0% 100% / 0.035), transparent 7rem),
+    hsl(var(--card) / 0.45);
+  box-shadow:
+    inset 0 0 0 1px hsl(var(--border) / 0.7),
+    inset 0 1px 0 hsl(0 0% 100% / 0.05);
+}
+:root:not(.dark) .oa-rail-panel {
+  background:
+    linear-gradient(180deg, hsl(48 40% 99%), hsl(48 25% 97.5%));
+  box-shadow:
+    inset 0 0 0 1px hsl(45 18% 84% / 0.9),
+    0 1px 2px hsl(40 30% 25% / 0.06),
+    0 14px 34px -20px hsl(40 35% 25% / 0.28);
+}
+:root:not(.dark) .oa-rail-panel > div:first-child {
+  background: linear-gradient(90deg, hsl(var(--primary) / 0.07), transparent 70%);
+}
+
+/*
+ * One-shot horizontal entrance for rail rows: each row slides in from the right,
+ * staggered, the first time its list scrolls into view. Transform and opacity
+ * only (compositor), capped stagger, nothing keeps running afterwards.
+ */
+@keyframes oa-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(1.5rem, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+[data-reveal="wait"] .oa-slide-row {
+  opacity: 0;
+  transform: translate3d(1.5rem, 0, 0);
+}
+[data-reveal="in"] .oa-slide-row {
+  animation: oa-slide-in 520ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+  animation-delay: calc(min(var(--i, 0), 12) * 40ms);
+}
+
+/* Row hover: a tint from the show's own key color, and the content nudges right. */
+.oa-tint-row {
+  transition: background-color 180ms ease;
+}
+.oa-tint-row:hover,
+.oa-tint-row:focus-visible {
+  background-color: color-mix(in srgb, var(--rank-tint, hsl(var(--primary))) 14%, transparent);
+}
+:root:not(.dark) .oa-tint-row:hover,
+:root:not(.dark) .oa-tint-row:focus-visible {
+  background-color: color-mix(in srgb, var(--rank-tint, hsl(var(--primary))) 11%, hsl(var(--card)));
+}
+.oa-nudge {
+  transition: transform 220ms cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+.oa-tint-row:hover .oa-nudge,
+.oa-tint-row:focus-visible .oa-nudge {
+  transform: translate3d(0.25rem, 0, 0);
+}
+
+/* The live "now" marker breathes: a ring scaling out (transform + opacity only). */
+@keyframes oa-now-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+.oa-now-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: inherit;
+  animation: oa-now-ring 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] .oa-slide-row {
+    opacity: 1;
+    transform: none;
+    animation: none;
+  }
+  .oa-nudge,
+  .oa-tint-row {
+    transition: none;
+  }
+  .oa-tint-row:hover .oa-nudge {
+    transform: none;
+  }
+  .oa-now-dot::after {
+    display: none;
+  }
 }
 /* Soft fade at the top and bottom edges of a scrolling list. */
 .oa-fade-y {

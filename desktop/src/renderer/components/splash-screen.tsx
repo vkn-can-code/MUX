@@ -42,6 +42,27 @@ const WORD_MS = VOLT_MS + 120;
 const EXIT_MS = WORD_MS + 620; // fade out starts
 const DONE_MS = EXIT_MS + 380; // unmount
 
+/** Set once the splash starts leaving, so page entrances play where they can be seen. */
+let splashGone = false;
+const splashWaiters = new Set<() => void>();
+
+function markSplashGone() {
+  if (splashGone) return;
+  splashGone = true;
+  splashWaiters.forEach((cb) => cb());
+  splashWaiters.clear();
+}
+
+/** Runs `cb` once the startup splash is leaving (now, if it already has). */
+export function whenSplashGone(cb: () => void): () => void {
+  if (splashGone) {
+    cb();
+    return () => undefined;
+  }
+  splashWaiters.add(cb);
+  return () => splashWaiters.delete(cb);
+}
+
 export function SplashScreen() {
   const [phase, setPhase] = useState<"playing" | "leaving" | "done">(() => {
     // Battery saver turns animations off; reduced motion gets a brief static logo.
@@ -65,6 +86,10 @@ export function SplashScreen() {
     };
     // Runs once on mount; later phase changes are driven by the timers above.
   }, []);
+
+  useEffect(() => {
+    if (phase !== "playing") markSplashGone();
+  }, [phase]);
 
   // After a skip, remove the overlay once its fade-out finishes.
   useEffect(() => {

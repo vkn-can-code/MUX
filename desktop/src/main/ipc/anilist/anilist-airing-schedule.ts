@@ -15,7 +15,7 @@ const AIRING_SCHEDULE_QUERY = `
           isAdult
           format
           title { english romaji native userPreferred }
-          coverImage { large extraLarge }
+          coverImage { large extraLarge color }
           bannerImage
           episodes
           averageScore
