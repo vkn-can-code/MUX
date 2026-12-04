@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 
+import { usePlayerHotkeys } from "@/renderer/hooks/use-player-hotkeys";
 import { usePlayerPreferences } from "@/renderer/lib/player-preferences";
 import {
   SUBTITLE_OFFSET_LIMIT_SEC,
@@ -175,6 +176,8 @@ export function WatchVideoPlayerShell({
   const [activeSkipSegment, setActiveSkipSegment] = useState<SkipTimeSegment | null>(null);
   const [isSourceSelectOpen, setIsSourceSelectOpen] = useState(false);
   const [isSubtitleStyleOpen, setIsSubtitleStyleOpen] = useState(false);
+  // Space, F, M, arrows… work without clicking the player first.
+  usePlayerHotkeys(videoRef, Boolean(playUrl));
   const [subtitlePrefs, updateSubtitlePrefs] = useSubtitlePreferences();
   const [subtitleOffset, setSubtitleOffset] = useState(
     () => readShowPlaybackPrefs(showKey).subtitleOffsetSec ?? 0

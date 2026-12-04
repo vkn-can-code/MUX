@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { VideoJsReactPlayer } from "@/renderer/components/player/videojs-react-player";
 import { Button } from "@/renderer/components/ui/button";
+import { usePlayerHotkeys } from "@/renderer/hooks/use-player-hotkeys";
 import { readOfflineProgress, saveOfflineProgress } from "@/renderer/lib/offline-progress";
 import { usePlayerPreferences, watchedRatio } from "@/renderer/lib/player-preferences";
 import { readShowPlaybackPrefs, updateShowPlaybackPrefs } from "@/renderer/lib/show-playback-prefs";
@@ -22,6 +23,7 @@ export function PlayerPage() {
   const [prefs] = usePlayerPreferences();
   const videoRef = useRef<HTMLVideoElement>(null);
   const markedRef = useRef(false);
+  usePlayerHotkeys(videoRef);
 
   useEffect(() => {
     void window.download.getDownloads().then((items) => {
