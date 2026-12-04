@@ -105,32 +105,33 @@ const config: ForgeConfig = {
      */
     postPackage: async (_config, { platform, arch, outputPaths }) => {
       if (platform !== "darwin") return;
-      // Multi-arch builds (MUX_TARGET_ARCH=arm64,x64) download one ffmpeg per arch;
-      // extraResource copied the first, so put the matching one in place.
-      // Resolved from the working directory: Forge may load this config from
-      // elsewhere, so __dirname isn't reliably desktop/.
-      const archFfmpeg = path.resolve("bin", `ffmpeg-darwin-${arch}`);
-      const hasArchFfmpeg = await stat(archFfmpeg).then(
-        () => true,
-        () => false
-      );
       const multiArch = (process.env.MUX_TARGET_ARCH ?? "").includes(",");
-      if (multiArch && !hasArchFfmpeg) {
-        throw new Error(`Missing ${archFfmpeg} for a multi-arch build.`);
-      }
       for (const outputPath of outputPaths) {
+        // In a multi-arch build Forge passes the whole list ("arm64,x64") as
+        // `arch`, so take each app's arch from its folder (out/MUX-darwin-x64).
+        const outArch = /-darwin-(arm64|x64|universal)$/.exec(outputPath)?.[1] ?? arch;
+        // Multi-arch builds download one ffmpeg per arch; extraResource copied
+        // the first, so put the matching one in place.
+        const archFfmpeg = path.resolve("bin", `ffmpeg-darwin-${outArch}`);
+        const hasArchFfmpeg = await stat(archFfmpeg).then(
+          () => true,
+          () => false
+        );
+        if (multiArch && !hasArchFfmpeg) {
+          throw new Error(`Missing ${archFfmpeg} for a multi-arch build.`);
+        }
         const apps = (await readdir(outputPath)).filter((name) => name.endsWith(".app"));
         for (const app of apps) {
           const appPath = path.join(outputPath, app);
           const bundledFfmpeg = path.join(appPath, "Contents", "Resources", "ffmpeg");
           if (hasArchFfmpeg) await copyFile(archFfmpeg, bundledFfmpeg);
           // A wrong-arch ffmpeg breaks downloads on that Mac: fail the build instead.
-          const expected = arch === "x64" ? "x86_64" : arch;
+          const expected = outArch === "x64" ? "x86_64" : outArch;
           const { stdout: ffArchs } = await execFileAsync("lipo", ["-archs", bundledFfmpeg]);
           if (!ffArchs.trim().split(/\s+/).includes(expected)) {
-            throw new Error(`${app} (${arch}) bundles a ${ffArchs.trim()} ffmpeg.`);
+            throw new Error(`${app} (${outArch}) bundles a ${ffArchs.trim()} ffmpeg.`);
           }
-          console.log(`[ffmpeg] ${app} (${arch}): ${ffArchs.trim()}`);
+          console.log(`[ffmpeg] ${app} (${outArch}): ${ffArchs.trim()}`);
           // MUX's own certificate in CI (stable identity: the Keychain remembers
           // "Always Allow" across updates); ad hoc for local builds.
           const identity = process.env.MUX_MAC_SIGN_IDENTITY?.trim();
@@ -150,7 +151,7 @@ const config: ForgeConfig = {
           if (identity) {
             // The designated requirement is printed on stdout.
             const { stdout } = await execFileAsync("codesign", ["-dr", "-", appPath]);
-            console.log(`[sign] ${app} (${arch}): ${stdout.trim().split("\n").pop() ?? ""}`);
+            console.log(`[sign] ${app} (${outArch}): ${stdout.trim().split("\n").pop() ?? ""}`);
           }
         }
       }
