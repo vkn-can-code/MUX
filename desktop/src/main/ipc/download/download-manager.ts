@@ -16,6 +16,7 @@ import type {
   DownloadHistoryRef,
   DownloadItem,
   DownloadSettings,
+  DownloadShowLink,
   DownloadStorageShow,
   DownloadStorageUsage,
   StartDownloadParams,
@@ -184,6 +185,46 @@ class DownloadManager {
       this.persistDownloads();
       void this.cleanupWatched();
     }
+  }
+
+  /**
+   * Links finished downloads of a show that predate show ids (before 1.1.2) to
+   * its AniList entry and stream source, so the offline player can update
+   * Continue Watching and AniList. Only fills in what's missing.
+   */
+  public linkShow(showTitle: string, link: DownloadShowLink): number {
+    if (typeof showTitle !== "string" || !link) return 0;
+    if (!Number.isInteger(link.anilistId) || link.anilistId <= 0) return 0;
+    if (link.history !== undefined && !isHistoryRef(link.history)) return 0;
+    const title = showTitle.trim().toLowerCase();
+    let linked = 0;
+    for (const item of this.downloads.values()) {
+      if (item.status !== "completed" || item.showTitle.trim().toLowerCase() !== title) continue;
+      let changed = false;
+      if (!item.anilistId) {
+        item.anilistId = link.anilistId;
+        item.showId ??= String(link.anilistId);
+        changed = true;
+      }
+      if (!item.history && link.history) {
+        item.history = {
+          provider: link.history.provider,
+          episode: {
+            ...link.history.episode,
+            index: item.episodeIndex,
+            mode: item.mode,
+            thumbnail: item.thumbnail ?? link.history.episode.thumbnail,
+          },
+        };
+        changed = true;
+      }
+      if (changed) {
+        linked += 1;
+        this.broadcast(item);
+      }
+    }
+    if (linked > 0) this.persistDownloads();
+    return linked;
   }
 
   /** Deletes watched downloads older than the keep period, when auto-delete is on. */

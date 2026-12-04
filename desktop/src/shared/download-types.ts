@@ -41,6 +41,12 @@ export interface DownloadHistoryRef {
   };
 }
 
+/** What an older download is linked to once its show is matched (see linkShow). */
+export interface DownloadShowLink {
+  anilistId: number;
+  history?: DownloadHistoryRef;
+}
+
 export interface StartDownloadParams {
   showId?: string;
   anilistId?: number;
@@ -106,6 +112,8 @@ export interface DownloadContext {
   selectDirectory: () => Promise<string | null>;
   /** Tell the download manager an episode passed the watched threshold. */
   markWatched: (ref: WatchedEpisodeRef) => Promise<void>;
+  /** Links older downloads of a show to its AniList entry and stream source. */
+  linkShow: (showTitle: string, link: DownloadShowLink) => Promise<number>;
   getStorageUsage: () => Promise<DownloadStorageUsage>;
   /** Delete downloaded files (and their library entries). */
   deleteFiles: (ids: string[]) => Promise<number>;

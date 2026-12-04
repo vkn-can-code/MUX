@@ -6,6 +6,7 @@ import { useHotkeyBadge } from "@/renderer/components/player/hotkey-badge";
 import { VideoJsReactPlayer } from "@/renderer/components/player/videojs-react-player";
 import { Button } from "@/renderer/components/ui/button";
 import { usePlayerHotkeys } from "@/renderer/hooks/use-player-hotkeys";
+import { linkOlderDownload } from "@/renderer/lib/link-older-download";
 import { readOfflineProgress, saveOfflineProgress } from "@/renderer/lib/offline-progress";
 import { usePlayerPreferences, watchedRatio } from "@/renderer/lib/player-preferences";
 import { readShowPlaybackPrefs, updateShowPlaybackPrefs } from "@/renderer/lib/show-playback-prefs";
@@ -83,6 +84,44 @@ export function PlayerPage() {
   }, []);
 
   const item = downloads?.find((d) => d.id === downloadId) ?? null;
+
+  // Older downloads (before 1.1.2) don't know their show: match it once, online.
+  useEffect(() => {
+    if (!item || (item.anilistId && item.history)) return;
+    let cancelled = false;
+    void linkOlderDownload(item).then((linked) => {
+      if (!linked || cancelled) return;
+      setDownloads((list) =>
+        list
+          ? list.map((d) =>
+              d.showTitle === item.showTitle
+                ? {
+                    ...d,
+                    anilistId: d.anilistId ?? linked.anilistId,
+                    showId: d.showId ?? linked.showId,
+                    history:
+                      d.history ??
+                      (linked.history
+                        ? {
+                            ...linked.history,
+                            episode: {
+                              ...linked.history.episode,
+                              index: d.episodeIndex,
+                              mode: d.mode,
+                            },
+                          }
+                        : undefined),
+                  }
+                : d
+            )
+          : list
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Once per download opened.
+  }, [item?.id]);
   const next = useMemo(() => {
     if (!item || !downloads) return null;
     const siblings = downloads

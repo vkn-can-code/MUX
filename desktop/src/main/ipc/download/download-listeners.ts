@@ -2,6 +2,7 @@ import { ipcMain } from "electron";
 
 import type {
   DownloadSettings,
+  DownloadShowLink,
   StartDownloadParams,
   WatchedEpisodeRef,
 } from "@/shared/download-types";
@@ -12,6 +13,7 @@ import {
   DOWNLOAD_DELETE_FILES_CHANNEL,
   DOWNLOAD_GET_ALL_CHANNEL,
   DOWNLOAD_GET_SETTINGS_CHANNEL,
+  DOWNLOAD_LINK_SHOW_CHANNEL,
   DOWNLOAD_MARK_WATCHED_CHANNEL,
   DOWNLOAD_OPEN_FILE_CHANNEL,
   DOWNLOAD_OPEN_FOLDER_CHANNEL,
@@ -63,6 +65,10 @@ export function addDownloadListeners() {
   ipcMain.handle(DOWNLOAD_MARK_WATCHED_CHANNEL, (_event, ref: WatchedEpisodeRef) => {
     downloadManager.markWatched(ref);
   });
+
+  ipcMain.handle(DOWNLOAD_LINK_SHOW_CHANNEL, (_event, showTitle: unknown, link: unknown) =>
+    downloadManager.linkShow(showTitle as string, link as DownloadShowLink)
+  );
 
   ipcMain.handle(DOWNLOAD_STORAGE_USAGE_CHANNEL, () => downloadManager.getStorageUsage());
 

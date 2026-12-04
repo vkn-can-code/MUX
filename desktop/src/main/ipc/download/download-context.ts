@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import type {
   DownloadItem,
   DownloadSettings,
+  DownloadShowLink,
   DownloadStorageUsage,
   StartDownloadParams,
   WatchedEpisodeRef,
@@ -15,6 +16,7 @@ import {
   DOWNLOAD_GET_ALL_CHANNEL,
   DOWNLOAD_GET_SETTINGS_CHANNEL,
   DOWNLOAD_LIBRARY_CHANGED_EVENT,
+  DOWNLOAD_LINK_SHOW_CHANNEL,
   DOWNLOAD_MARK_WATCHED_CHANNEL,
   DOWNLOAD_OPEN_FILE_CHANNEL,
   DOWNLOAD_OPEN_FOLDER_CHANNEL,
@@ -46,6 +48,8 @@ export function exposeDownloadContext() {
       ipcRenderer.invoke(DOWNLOAD_SELECT_DIRECTORY_CHANNEL) as Promise<string | null>,
     markWatched: (ref: WatchedEpisodeRef) =>
       ipcRenderer.invoke(DOWNLOAD_MARK_WATCHED_CHANNEL, ref) as Promise<void>,
+    linkShow: (showTitle: string, link: DownloadShowLink) =>
+      ipcRenderer.invoke(DOWNLOAD_LINK_SHOW_CHANNEL, showTitle, link) as Promise<number>,
     getStorageUsage: () =>
       ipcRenderer.invoke(DOWNLOAD_STORAGE_USAGE_CHANNEL) as Promise<DownloadStorageUsage>,
     deleteFiles: (ids: string[]) =>
