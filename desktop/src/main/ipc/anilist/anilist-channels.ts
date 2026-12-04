@@ -1,6 +1,7 @@
 export const ANILIST_SHOW_DETAILS_CHANNEL = "anilist:show-details";
 export const ANILIST_SEARCH_CHANNEL = "anilist:search";
 export const ANILIST_POPULAR_SEASON_CHANNEL = "anilist:popular-season";
+export const ANILIST_TRENDING_SEASON_CHANNEL = "anilist:trending-season";
 export const ANILIST_AIRING_SCHEDULE_CHANNEL = "anilist:airing-schedule";
 
 export const ANILIST_CONNECT_CHANNEL = "anilist:connect";

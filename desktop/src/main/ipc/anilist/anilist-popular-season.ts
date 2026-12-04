@@ -2,43 +2,36 @@ import type { AniListShowDetails } from "@/shared/types";
 
 import { fetchAniListMediaPage } from "./anilist-media-page";
 
-const POPULAR_SEASON_CACHE_TTL_MS = 60 * 60 * 1000;
+const SEASON_CACHE_TTL_MS = 60 * 60 * 1000;
 
-type PopularSeasonCacheEntry = {
+type SeasonCacheEntry = {
   seasonKey: string;
   fetchedAt: number;
   data: AniListShowDetails[];
 };
 
-let popularSeasonCache: PopularSeasonCacheEntry | null = null;
+type SeasonListKind = "popular" | "trending";
 
-/** AniList season year for winter is the calendar year that contains January of that cour. */
+const seasonCache = new Map<SeasonListKind, SeasonCacheEntry>();
+
+/**
+ * The anime season airing now, as AniList defines it: by calendar quarter
+ * (Winter = Jan–Mar, Spring = Apr–Jun, Summer = Jul–Sep, Fall = Oct–Dec).
+ * December is Fall of the same year, not next year's Winter.
+ */
 export function getCurrentAnimeSeason(date = new Date()): { season: string; seasonYear: number } {
-  const month = date.getMonth() + 1;
-  const year = date.getFullYear();
-  if (month === 12 || month === 1 || month === 2) {
-    return { season: "WINTER", seasonYear: month === 12 ? year + 1 : year };
-  }
-  if (month >= 3 && month <= 5) {
-    return { season: "SPRING", seasonYear: year };
-  }
-  if (month >= 6 && month <= 8) {
-    return { season: "SUMMER", seasonYear: year };
-  }
-  return { season: "FALL", seasonYear: year };
+  const seasons = ["WINTER", "SPRING", "SUMMER", "FALL"];
+  return { season: seasons[Math.floor(date.getMonth() / 3)], seasonYear: date.getFullYear() };
 }
 
-export async function getAniListPopularSeasonAnime(): Promise<AniListShowDetails[]> {
+async function getSeasonList(kind: SeasonListKind): Promise<AniListShowDetails[]> {
   const { season, seasonYear } = getCurrentAnimeSeason();
   const seasonKey = `${season}-${seasonYear}`;
   const now = Date.now();
+  const cached = seasonCache.get(kind);
 
-  if (
-    popularSeasonCache &&
-    popularSeasonCache.seasonKey === seasonKey &&
-    now - popularSeasonCache.fetchedAt < POPULAR_SEASON_CACHE_TTL_MS
-  ) {
-    return popularSeasonCache.data;
+  if (cached && cached.seasonKey === seasonKey && now - cached.fetchedAt < SEASON_CACHE_TTL_MS) {
+    return cached.data;
   }
 
   let media: AniListShowDetails[];
@@ -50,14 +43,24 @@ export async function getAniListPopularSeasonAnime(): Promise<AniListShowDetails
       type: "ANIME",
       seasonYear,
       season,
-      sort: ["POPULARITY_DESC"],
+      sort: kind === "trending" ? ["TRENDING_DESC", "POPULARITY_DESC"] : ["POPULARITY_DESC"],
     }));
   } catch (err) {
     // Serve the last good list (even if expired) rather than an empty home page.
-    if (popularSeasonCache?.seasonKey === seasonKey) return popularSeasonCache.data;
+    if (cached?.seasonKey === seasonKey) return cached.data;
     throw err;
   }
 
-  popularSeasonCache = { seasonKey, fetchedAt: now, data: media };
+  seasonCache.set(kind, { seasonKey, fetchedAt: now, data: media });
   return media;
+}
+
+/** This season's most popular shows (the Top 10). */
+export function getAniListPopularSeasonAnime(): Promise<AniListShowDetails[]> {
+  return getSeasonList("popular");
+}
+
+/** What's hot this season right now; changes daily (the Home hero). */
+export function getAniListTrendingSeasonAnime(): Promise<AniListShowDetails[]> {
+  return getSeasonList("trending");
 }

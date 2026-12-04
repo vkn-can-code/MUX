@@ -248,7 +248,7 @@ export function HomeHeroCarousel({ onTintChange }: { onTintChange?: (color: stri
   useEffect(() => {
     let cancelled = false;
     void window.anilist
-      .getPopularSeason()
+      .getTrendingSeason()
       .then((media) => {
         if (!cancelled) setSlides(pickSlides(media));
       })

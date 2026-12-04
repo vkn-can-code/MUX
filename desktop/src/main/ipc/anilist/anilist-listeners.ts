@@ -25,6 +25,7 @@ import {
   ANILIST_SUBMIT_MANUAL_TOKEN_CHANNEL,
   ANILIST_SYNC_WATCH_PROGRESS_CHANNEL,
   ANILIST_TOGGLE_FAVOURITE_CHANNEL,
+  ANILIST_TRENDING_SEASON_CHANNEL,
 } from "./anilist-channels";
 import { fetchAniListFavourites, toggleAniListFavourite } from "./anilist-favourites";
 import {
@@ -40,7 +41,10 @@ import {
   openAniListPinAuthInBrowser,
   submitAniListManualToken,
 } from "./anilist-oauth";
-import { getAniListPopularSeasonAnime } from "./anilist-popular-season";
+import {
+  getAniListPopularSeasonAnime,
+  getAniListTrendingSeasonAnime,
+} from "./anilist-popular-season";
 import { searchAniListMedia } from "./anilist-search";
 import { getAniListShowDetails } from "./anilist-show-details";
 
@@ -52,6 +56,7 @@ export function addAniListListeners() {
     searchAniListMedia(variables)
   );
   ipcMain.handle(ANILIST_POPULAR_SEASON_CHANNEL, () => getAniListPopularSeasonAnime());
+  ipcMain.handle(ANILIST_TRENDING_SEASON_CHANNEL, () => getAniListTrendingSeasonAnime());
   ipcMain.handle(ANILIST_AIRING_SCHEDULE_CHANNEL, (_event, fromSec: number, toSec: number) =>
     getAniListAiringSchedule(fromSec, toSec)
   );

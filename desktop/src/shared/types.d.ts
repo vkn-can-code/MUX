@@ -479,6 +479,8 @@ export interface AniListContext {
   getShowDetails: (mediaId: number) => Promise<AniListShowDetails>;
   search: (variables: AniListMediaPageVariables) => Promise<AniListMediaPageResult>;
   getPopularSeason: () => Promise<AniListShowDetails[]>;
+  /** This season by AniList trending (changes daily); used by the Home hero. */
+  getTrendingSeason: () => Promise<AniListShowDetails[]>;
   /** Episodes airing between two Unix-second timestamps, earliest first. */
   getAiringSchedule: (fromSec: number, toSec: number) => Promise<AniListAiringScheduleItem[]>;
 

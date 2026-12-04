@@ -15,6 +15,7 @@ import type {
 } from "@/shared/types";
 
 import {
+  ANILIST_AIRING_SCHEDULE_CHANNEL,
   ANILIST_CONNECT_CHANNEL,
   ANILIST_DELETE_LIST_ENTRY_CHANNEL,
   ANILIST_DISCONNECT_CHANNEL,
@@ -29,7 +30,7 @@ import {
   ANILIST_SUBMIT_MANUAL_TOKEN_CHANNEL,
   ANILIST_SYNC_WATCH_PROGRESS_CHANNEL,
   ANILIST_TOGGLE_FAVOURITE_CHANNEL,
-  ANILIST_AIRING_SCHEDULE_CHANNEL,
+  ANILIST_TRENDING_SEASON_CHANNEL,
 } from "./anilist-channels";
 
 export function exposeAniListContext() {
@@ -40,13 +41,17 @@ export function exposeAniListContext() {
       ipcRenderer.invoke(ANILIST_SEARCH_CHANNEL, variables) as Promise<AniListMediaPageResult>,
     getPopularSeason: () =>
       ipcRenderer.invoke(ANILIST_POPULAR_SEASON_CHANNEL) as Promise<AniListShowDetails[]>,
+    getTrendingSeason: () =>
+      ipcRenderer.invoke(ANILIST_TRENDING_SEASON_CHANNEL) as Promise<AniListShowDetails[]>,
     getAiringSchedule: (fromSec: number, toSec: number) =>
       ipcRenderer.invoke(ANILIST_AIRING_SCHEDULE_CHANNEL, fromSec, toSec) as Promise<
         AniListAiringScheduleItem[]
       >,
 
     connect: () =>
-      ipcRenderer.invoke(ANILIST_CONNECT_CHANNEL) as Promise<{ ok: true } | { ok: false; error: string }>,
+      ipcRenderer.invoke(ANILIST_CONNECT_CHANNEL) as Promise<
+        { ok: true } | { ok: false; error: string }
+      >,
     disconnect: () => ipcRenderer.invoke(ANILIST_DISCONNECT_CHANNEL) as Promise<void>,
     getStatus: () =>
       ipcRenderer.invoke(ANILIST_GET_STATUS_CHANNEL) as Promise<AniListIntegrationStatus>,
@@ -57,9 +62,16 @@ export function exposeAniListContext() {
       >,
 
     getMediaList: (status: AniListMediaListStatus, page?: number) =>
-      ipcRenderer.invoke(ANILIST_GET_MEDIA_LIST_CHANNEL, status, page) as Promise<AniListListPageResult>,
+      ipcRenderer.invoke(
+        ANILIST_GET_MEDIA_LIST_CHANNEL,
+        status,
+        page
+      ) as Promise<AniListListPageResult>,
     getFavourites: (page?: number) =>
-      ipcRenderer.invoke(ANILIST_GET_FAVOURITES_CHANNEL, page) as Promise<AniListFavouritesPageResult>,
+      ipcRenderer.invoke(
+        ANILIST_GET_FAVOURITES_CHANNEL,
+        page
+      ) as Promise<AniListFavouritesPageResult>,
     saveListEntry: (input: AniListSaveListEntryInput) =>
       ipcRenderer.invoke(ANILIST_SAVE_LIST_ENTRY_CHANNEL, input) as Promise<AniListListEntry>,
     deleteListEntry: (listEntryId: number) =>
@@ -67,6 +79,9 @@ export function exposeAniListContext() {
     toggleFavourite: (mediaId: number) =>
       ipcRenderer.invoke(ANILIST_TOGGLE_FAVOURITE_CHANNEL, mediaId) as Promise<boolean>,
     syncWatchProgress: (input: AniListSyncWatchProgressInput) =>
-      ipcRenderer.invoke(ANILIST_SYNC_WATCH_PROGRESS_CHANNEL, input) as Promise<AniListListEntry | null>,
+      ipcRenderer.invoke(
+        ANILIST_SYNC_WATCH_PROGRESS_CHANNEL,
+        input
+      ) as Promise<AniListListEntry | null>,
   });
 }
