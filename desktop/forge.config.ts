@@ -10,7 +10,7 @@ import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import { execFile } from "node:child_process";
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readdir, rename, writeFile } from "node:fs/promises";
+import { copyFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
@@ -102,12 +102,22 @@ const config: ForgeConfig = {
      * version, URL scheme), which invalidates that signature. Apple silicon refuses
      * to run apps with a broken signature and macOS reports them as "damaged".
      */
-    postPackage: async (_config, { platform, outputPaths }) => {
+    postPackage: async (_config, { platform, arch, outputPaths }) => {
       if (platform !== "darwin") return;
+      // Multi-arch builds (MUX_TARGET_ARCH=arm64,x64) download one ffmpeg per arch;
+      // extraResource copied the first, so put the matching one in place.
+      const archFfmpeg = path.join(__dirname, "bin", `ffmpeg-darwin-${arch}`);
+      const hasArchFfmpeg = await stat(archFfmpeg).then(
+        () => true,
+        () => false
+      );
       for (const outputPath of outputPaths) {
         const apps = (await readdir(outputPath)).filter((name) => name.endsWith(".app"));
         for (const app of apps) {
           const appPath = path.join(outputPath, app);
+          if (hasArchFfmpeg) {
+            await copyFile(archFfmpeg, path.join(appPath, "Contents", "Resources", "ffmpeg"));
+          }
           await execFileAsync("codesign", ["--force", "--deep", "--sign", "-", appPath]);
           await execFileAsync("codesign", ["--verify", "--deep", "--strict", appPath]);
         }

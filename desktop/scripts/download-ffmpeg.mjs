@@ -53,14 +53,18 @@ const binDir = path.join(desktopRoot, "bin");
 const stampPath = path.join(binDir, ".ffmpeg-version");
 
 /**
- * Build target. MUX_TARGET_ARCH overrides the machine's arch for cross builds
- * (CI builds Intel Macs on Apple silicon, and Windows ARM on x64).
+ * Build targets. MUX_TARGET_ARCH overrides the machine's arch for cross builds
+ * (CI builds Intel Macs on Apple silicon, and Windows ARM on x64). It may list
+ * several, e.g. "arm64,x64": each gets bin/ffmpeg-<platform>-<arch>, and
+ * forge.config.ts puts the matching one in each app; bin/ffmpeg is the first.
  */
-function platformKey() {
-  const wanted = process.env.MUX_TARGET_ARCH || process.arch;
-  const arch = wanted === "arm64" || wanted === "x64" ? wanted : null;
-  if (!arch) return null;
-  return `${process.platform}-${arch}`;
+function targetArchs() {
+  const wanted = (process.env.MUX_TARGET_ARCH || process.arch).split(",").map((a) => a.trim());
+  return wanted.filter((a) => a === "arm64" || a === "x64");
+}
+
+function platformKey(arch) {
+  return arch ? `${process.platform}-${arch}` : null;
 }
 
 /**
@@ -75,10 +79,10 @@ async function sha256File(filePath) {
   return hash.digest("hex");
 }
 
-async function alreadyInstalled(key, binaryPath) {
+async function alreadyInstalled(key, binaryPath, stampFile = stampPath) {
   if (!existsSync(binaryPath)) return false;
   try {
-    const stamp = (await readFile(stampPath, "utf8")).trim();
+    const stamp = (await readFile(stampFile, "utf8")).trim();
     return stamp === `${VERSION} ${key}`;
   } catch {
     return false;
@@ -94,26 +98,46 @@ async function download(url, destPath) {
 }
 
 async function main() {
-  const target = platformKey();
+  const archs = targetArchs();
+  if (archs.length === 0) {
+    throw new Error(`No pinned ffmpeg build for ${process.platform}-${process.env.MUX_TARGET_ARCH || process.arch}.`);
+  }
+  for (const [i, arch] of archs.entries()) {
+    await installFor(arch, i === 0, archs.length > 1);
+  }
+}
+
+/** Installs ffmpeg for one arch: as bin/ffmpeg when primary, and per-arch when several. */
+async function installFor(arch, primary, perArch) {
+  const target = platformKey(arch);
   const key = target && !BUILDS[target] ? (FALLBACKS[target] ?? target) : target;
   const build = key ? BUILDS[key] : undefined;
   if (!key || !build) {
     throw new Error(
-      `No pinned ffmpeg build for ${process.platform}-${process.arch}. Add one in scripts/download-ffmpeg.mjs.`
+      `No pinned ffmpeg build for ${target}. Add one in scripts/download-ffmpeg.mjs.`
     );
   }
 
   await mkdir(binDir, { recursive: true });
-  const binaryPath = path.join(binDir, build.binary);
-  const force = process.env.FFMPEG_FORCE === "1";
-
-  if (!force && (await alreadyInstalled(key, binaryPath))) {
-    console.log(`ffmpeg ${VERSION} (${key}) already present at ${binaryPath}`);
-    return;
+  const ext = path.extname(build.binary);
+  // [binary path, stamp path] pairs this arch is installed to.
+  const destinations = [];
+  if (primary) destinations.push([path.join(binDir, build.binary), stampPath]);
+  if (perArch) {
+    destinations.push([
+      path.join(binDir, `ffmpeg-${target}${ext}`),
+      path.join(binDir, `.ffmpeg-version-${target}`),
+    ]);
   }
+  const force = process.env.FFMPEG_FORCE === "1";
+  const missing = [];
+  for (const [binaryPath, stamp] of destinations) {
+    if (force || !(await alreadyInstalled(key, binaryPath, stamp))) missing.push([binaryPath, stamp]);
+    else console.log(`ffmpeg ${VERSION} (${key}) already present at ${binaryPath}`);
+  }
+  if (missing.length === 0) return;
 
   const archivePath = path.join(tmpdir(), `openanime-${build.asset}`);
-  const tempBinaryPath = `${binaryPath}.tmp`;
   const url = `${RELEASE_BASE}/${build.asset}`;
 
   console.log(`Downloading ffmpeg ${VERSION} (${key})…`);
@@ -127,14 +151,17 @@ async function main() {
     );
   }
 
-  await pipeline(createReadStream(archivePath), createGunzip(), createWriteStream(tempBinaryPath));
-  await rm(archivePath, { force: true });
-  if (process.platform !== "win32") {
-    await chmod(tempBinaryPath, 0o755);
+  for (const [binaryPath, stamp] of missing) {
+    const tempBinaryPath = `${binaryPath}.tmp`;
+    await pipeline(createReadStream(archivePath), createGunzip(), createWriteStream(tempBinaryPath));
+    if (process.platform !== "win32") {
+      await chmod(tempBinaryPath, 0o755);
+    }
+    await rename(tempBinaryPath, binaryPath);
+    await writeFile(stamp, `${VERSION} ${key}\n`, "utf8");
+    console.log(`Installed ffmpeg ${VERSION} → ${binaryPath}`);
   }
-  await rename(tempBinaryPath, binaryPath);
-  await writeFile(stampPath, `${VERSION} ${key}\n`, "utf8");
-  console.log(`Installed ffmpeg ${VERSION} → ${binaryPath}`);
+  await rm(archivePath, { force: true });
 }
 
 main().catch((error) => {
