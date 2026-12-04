@@ -186,6 +186,44 @@ export function useShowDetails(
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // No stream source has this show (yet), but it's an AniList id: show its title
+    // page from AniList alone, with no episodes.
+    const aniListOnlyId = !providerId ? asPositiveInt(animeId) : null;
+    if (aniListOnlyId != null) {
+      let cancelled = false;
+      setLoading(true);
+      setError(null);
+      setEpisodesByMode({
+        sub: { status: "loaded", episodes: [] },
+        dub: { status: "loaded", episodes: [] },
+      });
+      void window.anilist
+        .getShowDetails(aniListOnlyId)
+        .then((aniList) => {
+          if (cancelled) return;
+          const placeholder: ShowDetails = {
+            id: String(aniListOnlyId),
+            providerId: "",
+            name: aniList.title?.english ?? aniList.title?.romaji ?? "",
+            thumbnail: null,
+            type: "",
+          };
+          setDetails(canonicalizeRichShowDetails(placeholder, [], [], aniList, aniListOnlyId));
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            setDetails(null);
+            setError(err instanceof Error ? err.message : "Failed to load details");
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
     if (!animeId || !providerId) {
       setDetails(null);
       setEpisodesByMode({ sub: { status: "idle" }, dub: { status: "idle" } });

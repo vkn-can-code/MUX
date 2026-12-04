@@ -535,12 +535,8 @@ export function WelcomePage() {
         title: show.title,
         coverImage: show.coverImage,
       });
-      if (resolved) navigate(showPathForResolved(show.id, resolved));
-      else
-        navigate({
-          pathname: "/search",
-          search: `?q=${encodeURIComponent(show.title?.english ?? show.title?.romaji ?? "")}`,
-        });
+      // No stream source has it yet: still open its title page (from AniList).
+      navigate(resolved ? showPathForResolved(show.id, resolved) : `/show/${show.id}`);
     } finally {
       setOpeningTopId(null);
     }

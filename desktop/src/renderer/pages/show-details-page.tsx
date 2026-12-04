@@ -1055,9 +1055,40 @@ export function ShowDetailsPage() {
           {!isAnyEpisodesLoading && activeState.status === "error" && (
             <p className="text-sm text-destructive">{activeState.message}</p>
           )}
-          {!isAnyEpisodesLoading && tabs.length === 0 && !allModesFailed && (
-            <p className="text-sm text-muted-foreground">No episodes available.</p>
-          )}
+          {!isAnyEpisodesLoading &&
+            tabs.length === 0 &&
+            !allModesFailed &&
+            (details && !details.providerId ? (
+              // Opened from AniList data (Home, Schedule) with no stream source match.
+              <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-border p-5">
+                <p className="text-sm font-medium">Not streaming yet</p>
+                <p className="text-sm text-muted-foreground">
+                  {details.status === "NOT_YET_RELEASED"
+                    ? `Episodes will show here once it starts airing${
+                        details.season && details.seasonYear
+                          ? ` (${details.season.charAt(0)}${details.season.slice(1).toLowerCase()} ${details.seasonYear})`
+                          : ""
+                      }.`
+                    : "None of your stream sources has this show yet."}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  onClick={() =>
+                    navigate({
+                      pathname: "/search",
+                      search: `?q=${encodeURIComponent(displayName)}`,
+                    })
+                  }
+                >
+                  Search sources
+                </Button>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No episodes available.</p>
+            ))}
           {!isAnyEpisodesLoading && allModesFailed && (
             <p className="text-sm text-destructive">
               Failed to load episodes for both sub and dub.

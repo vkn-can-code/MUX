@@ -328,7 +328,8 @@ export function HomeHeroCarousel({ onTintChange }: { onTintChange?: (color: stri
         navigate(showPathForResolved(active.id, resolved));
         return;
       }
-      navigate({ pathname: "/search", search: `?q=${encodeURIComponent(displayTitle(active))}` });
+      // No stream source has it yet: still open its title page (from AniList).
+      navigate(`/show/${active.id}`);
     } finally {
       setOpening(false);
     }
