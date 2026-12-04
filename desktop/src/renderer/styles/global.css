@@ -762,16 +762,14 @@ h2,
 .oa-rail-panel {
   overflow: hidden;
   border-radius: 1.25rem;
-  background:
-    linear-gradient(180deg, hsl(0 0% 100% / 0.035), transparent 7rem),
+  background: linear-gradient(180deg, hsl(0 0% 100% / 0.035), transparent 7rem),
     hsl(var(--card) / 0.45);
   box-shadow:
     inset 0 0 0 1px hsl(var(--border) / 0.7),
     inset 0 1px 0 hsl(0 0% 100% / 0.05);
 }
 :root:not(.dark) .oa-rail-panel {
-  background:
-    linear-gradient(180deg, hsl(48 40% 99%), hsl(48 25% 97.5%));
+  background: linear-gradient(180deg, hsl(48 40% 99%), hsl(48 25% 97.5%));
   box-shadow:
     inset 0 0 0 1px hsl(45 18% 84% / 0.9),
     0 1px 2px hsl(40 30% 25% / 0.06),
@@ -782,27 +780,246 @@ h2,
 }
 
 /*
- * One-shot horizontal entrance for rail rows: each row slides in from the right,
- * staggered, the first time its list scrolls into view. Transform and opacity
- * only (compositor), capped stagger, nothing keeps running afterwards.
+ * Home rail motion. Everything animates transform, opacity or clip only (GPU
+ * compositor), entrances run once, and loops pause while their list is off
+ * screen ([data-inview="false"]). Reduced motion turns all of it off.
  */
-@keyframes oa-slide-in {
+
+/* ---- Top 10 entrance: numeral flies in from the left, poster swings in from the
+   right, title follows; the two meet in the middle, then a light sweeps the poster. */
+@keyframes oa-rank-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(-1.75rem, 0, 0) scale(1.5);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes oa-poster-in {
   from {
     opacity: 0;
-    transform: translate3d(1.5rem, 0, 0);
+    transform: perspective(600px) translate3d(2.5rem, 0, 0) rotateY(-38deg);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(600px) translate3d(0, 0, 0) rotateY(0);
+  }
+}
+@keyframes oa-text-in {
+  from {
+    opacity: 0;
+    transform: translate3d(1.75rem, 0, 0);
   }
   to {
     opacity: 1;
     transform: none;
   }
 }
-[data-reveal="wait"] .oa-slide-row {
-  opacity: 0;
-  transform: translate3d(1.5rem, 0, 0);
+@keyframes oa-sweep {
+  from {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  to {
+    transform: translate3d(220%, 0, 0) skewX(-18deg);
+  }
 }
-[data-reveal="in"] .oa-slide-row {
-  animation: oa-slide-in 520ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
-  animation-delay: calc(min(var(--i, 0), 12) * 40ms);
+[data-reveal="wait"] .oa-top-row .oa-rank,
+[data-reveal="wait"] .oa-top-row .oa-poster,
+[data-reveal="wait"] .oa-top-row .oa-top-text {
+  opacity: 0;
+}
+[data-reveal="in"] .oa-top-row {
+  --d: calc(min(var(--i, 0), 10) * 70ms);
+}
+[data-reveal="in"] .oa-top-row .oa-rank {
+  animation: oa-rank-in 700ms cubic-bezier(0.16, 1, 0.3, 1) var(--d) both;
+}
+[data-reveal="in"] .oa-top-row .oa-poster {
+  animation: oa-poster-in 650ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--d) + 60ms) both;
+}
+[data-reveal="in"] .oa-top-row .oa-top-text {
+  animation: oa-text-in 600ms cubic-bezier(0.16, 1, 0.3, 1) calc(var(--d) + 130ms) both;
+}
+.oa-poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 60%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  pointer-events: none;
+}
+[data-reveal="in"] .oa-top-row .oa-poster::after {
+  animation: oa-sweep 700ms ease-out calc(var(--d) + 560ms) both;
+}
+
+/* ---- Top 10 loop: a spotlight walks down the chart, one rank every 3s (30s
+   cycle): the numeral lights in the show's color and a sheen crosses the row. */
+@keyframes oa-rank-glow {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  2%,
+  8% {
+    opacity: 1;
+  }
+  11% {
+    opacity: 0;
+  }
+}
+@keyframes oa-spot-sheen {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+    opacity: 0;
+  }
+  1% {
+    opacity: 1;
+  }
+  7% {
+    transform: translate3d(110%, 0, 0);
+    opacity: 1;
+  }
+  8%,
+  100% {
+    transform: translate3d(110%, 0, 0);
+    opacity: 0;
+  }
+}
+.oa-rank-glow {
+  opacity: 0;
+  color: color-mix(in srgb, var(--rank-tint, hsl(var(--primary))) 38%, transparent);
+  text-shadow: 0 0 18px color-mix(in srgb, var(--rank-tint, hsl(var(--primary))) 55%, transparent);
+}
+.oa-spot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--rank-tint, hsl(var(--primary))) 16%, transparent) 45%,
+    color-mix(in srgb, var(--rank-tint, hsl(var(--primary))) 24%, transparent) 50%,
+    transparent
+  );
+  transform: translate3d(-110%, 0, 0);
+  opacity: 0;
+  pointer-events: none;
+}
+[data-reveal="in"] .oa-top-row .oa-rank-glow {
+  animation: oa-rank-glow 30s ease-in-out calc(1.6s + var(--i, 0) * 3s) infinite;
+}
+[data-reveal="in"] .oa-top-row .oa-spot::before {
+  animation: oa-spot-sheen 30s ease-in-out calc(1.6s + var(--i, 0) * 3s) infinite;
+}
+
+/* ---- On air entrance: rows wipe in left to right like a broadcast lower third,
+   spreading out from the now line; the time lands just after its row. */
+@keyframes oa-air-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0 round 0.5rem);
+    transform: translate3d(-0.75rem, 0, 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round 0.5rem);
+    transform: none;
+  }
+}
+@keyframes oa-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+[data-reveal="wait"] .oa-air-row {
+  opacity: 0;
+}
+[data-reveal="in"] .oa-air-row {
+  --d: calc(min(var(--i, 0), 10) * 60ms);
+  animation: oa-air-in 620ms cubic-bezier(0.16, 1, 0.3, 1) var(--d) both;
+}
+[data-reveal="in"] .oa-air-row .oa-air-time {
+  animation: oa-fade-in 400ms ease-out calc(var(--d) + 220ms) both;
+}
+
+/* ---- On air loops: the next show to air gets a slow sweep in the show's color,
+   and the panel title has a small on-air equalizer. */
+.oa-air-next > button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--rank-tint, hsl(var(--primary))) 22%, transparent) 50%,
+    transparent
+  );
+  transform: translate3d(-110%, 0, 0);
+  pointer-events: none;
+}
+@keyframes oa-next-sweep {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+  }
+  40%,
+  100% {
+    transform: translate3d(110%, 0, 0);
+  }
+}
+[data-reveal="in"] .oa-air-next > button::before {
+  animation: oa-next-sweep 4.5s cubic-bezier(0.45, 0, 0.25, 1) 1.2s infinite;
+}
+.oa-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.8rem;
+}
+.oa-eq span {
+  width: 3px;
+  height: 100%;
+  border-radius: 1px;
+  background: hsl(var(--primary));
+  transform-origin: bottom;
+  animation: oa-eq 1.1s ease-in-out infinite alternate;
+}
+.oa-eq span:nth-child(2) {
+  animation-duration: 0.8s;
+  animation-delay: -0.3s;
+}
+.oa-eq span:nth-child(3) {
+  animation-duration: 1.3s;
+  animation-delay: -0.6s;
+}
+.oa-eq span:nth-child(4) {
+  animation-duration: 0.95s;
+  animation-delay: -0.15s;
+}
+@keyframes oa-eq {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Off screen: pause every loop (the entrances have already finished). */
+[data-inview="false"] .oa-rank-glow,
+[data-inview="false"] .oa-spot::before,
+[data-inview="false"] .oa-air-next > button::before,
+[data-inview="false"] .oa-now-dot::after,
+.oa-rail-panel:has([data-inview="false"]) .oa-eq span {
+  animation-play-state: paused;
 }
 
 /* Row hover: a tint from the show's own key color, and the content nudges right. */
@@ -846,9 +1063,22 @@ h2,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-reveal] .oa-slide-row {
+  [data-reveal] .oa-top-row .oa-rank,
+  [data-reveal] .oa-top-row .oa-poster,
+  [data-reveal] .oa-top-row .oa-top-text,
+  [data-reveal] .oa-air-row,
+  [data-reveal] .oa-air-row .oa-air-time {
     opacity: 1;
-    transform: none;
+    animation: none;
+  }
+  .oa-poster::after,
+  .oa-spot::before,
+  .oa-air-next > button::before,
+  .oa-now-dot::after {
+    display: none;
+  }
+  .oa-rank-glow,
+  .oa-eq span {
     animation: none;
   }
   .oa-nudge,
@@ -858,12 +1088,56 @@ h2,
   .oa-tint-row:hover .oa-nudge {
     transform: none;
   }
-  .oa-now-dot::after {
-    display: none;
+}
+
+/*
+ * Horizontal shelves: cards ease in at the edge they scroll in from and out at
+ * the edge they leave by. Scroll-driven (no JS, no scroll listeners); Chromium
+ * runs it on the compositor, and it only touches transform and opacity. Cards
+ * fully in view are untouched.
+ */
+@keyframes oa-card-enter {
+  from {
+    opacity: 0.25;
+    transform: perspective(900px) translate3d(1.25rem, 0, 0) rotateY(-14deg) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
+@keyframes oa-card-leave {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0.25;
+    transform: perspective(900px) translate3d(-1.25rem, 0, 0) rotateY(14deg) scale(0.92);
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .oa-carousel > * {
+      animation:
+        oa-card-enter linear both,
+        oa-card-leave linear both;
+      animation-timeline: view(inline), view(inline);
+      animation-range:
+        entry 0% entry 100%,
+        exit 0% exit 100%;
+    }
+  }
+}
+
 /* Soft fade at the top and bottom edges of a scrolling list. */
 .oa-fade-y {
-  mask-image: linear-gradient(to bottom, transparent, #000 1rem, #000 calc(100% - 1.5rem), transparent);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 1rem,
+    #000 calc(100% - 1.5rem),
+    transparent
+  );
   scrollbar-width: thin;
 }

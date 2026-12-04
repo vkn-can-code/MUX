@@ -75,7 +75,7 @@ export function HorizontalCarousel({ items, children, pageSize = 6 }: Horizontal
         <div
           ref={scrollRef}
           onScroll={updateScrollState}
-          className="flex gap-3 overflow-x-auto pb-2 scroll-smooth px-8 scrollbar-none -mx-8"
+          className="oa-carousel flex gap-3 overflow-x-auto pb-2 scroll-smooth px-8 scrollbar-none -mx-8"
         >
           {items ? items.map((item) => <ShowCard key={item.id} item={item} />) : children}
         </div>

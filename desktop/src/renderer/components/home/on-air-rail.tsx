@@ -35,7 +35,7 @@ export function OnAirTimeline({
   onOpen: (item: AniListAiringScheduleItem) => void;
 }) {
   const now = useMinuteClock();
-  const { ref: scrollRef, reveal } = useRevealOnce<HTMLOListElement>(items != null);
+  const { ref: scrollRef, reveal, inView } = useRevealOnce<HTMLOListElement>(items != null);
   const nowRef = useRef<HTMLLIElement>(null);
 
   // Open scrolled so the last aired show sits just above the "now" line.
@@ -73,6 +73,7 @@ export function OnAirTimeline({
         key={item.id}
         // Stagger outward from the now line, where the list opens scrolled.
         index={Math.abs(index - markerAt)}
+        isNext={index === markerAt}
         item={item}
         now={now}
         opening={openingId === item.id}
@@ -86,6 +87,7 @@ export function OnAirTimeline({
     <ol
       ref={scrollRef}
       data-reveal={reveal}
+      data-inview={inView}
       aria-label="Airing today"
       className="oa-fade-y relative max-h-[26rem] overflow-y-auto overscroll-contain px-2 py-2"
     >
@@ -113,12 +115,15 @@ const NowLine = forwardRef<HTMLLIElement, { now: number }>(function NowLine({ no
 
 function OnAirRow({
   index,
+  isNext,
   item,
   now,
   opening,
   onOpen,
 }: {
   index: number;
+  /** The next show to air: gets the looping "up next" sweep. */
+  isNext: boolean;
   item: AniListAiringScheduleItem;
   now: number;
   opening: boolean;
@@ -130,18 +135,18 @@ function OnAirRow({
   const title = anilistMediaTitle(item.media);
   const tint = item.media.coverImage?.color ?? null;
   return (
-    <li className="oa-slide-row" style={{ ["--i" as string]: index }}>
+    <li className={cn("oa-air-row", isNext && "oa-air-next")} style={{ ["--i" as string]: index }}>
       <button
         type="button"
         onClick={onOpen}
         disabled={opening}
         style={tint ? { ["--rank-tint" as string]: tint } : undefined}
         className={cn(
-          "oa-tint-row group flex w-full items-center gap-2 rounded-lg py-1.5 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait",
+          "oa-tint-row group relative flex w-full items-center gap-2 overflow-hidden rounded-lg py-1.5 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait",
           aired && "text-muted-foreground"
         )}
       >
-        <span className="w-14 shrink-0 pt-0.5 text-right text-xs tabular-nums">
+        <span className="oa-air-time w-14 shrink-0 pt-0.5 text-right text-xs tabular-nums">
           {formatTime(at)}
         </span>
         <span

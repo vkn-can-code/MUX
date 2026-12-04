@@ -53,10 +53,29 @@ function SectionHeader({
 }
 
 /** Smaller header for the side rail panels. */
-function RailHeader({ title, action }: { title: string; action?: { label: string; to: string } }) {
+function RailHeader({
+  title,
+  action,
+  live = false,
+}: {
+  title: string;
+  action?: { label: string; to: string };
+  /** Shows a small on-air equalizer next to the title. */
+  live?: boolean;
+}) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-border/70 px-4 pb-3 pt-4">
-      <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+    <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 pb-3 pt-4">
+      <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+        {live ? (
+          <span aria-hidden className="oa-eq">
+            <span />
+            <span />
+            <span />
+            <span />
+          </span>
+        ) : null}
+        {title}
+      </h2>
       {action ? (
         <Link
           to={action.to}
@@ -631,7 +650,7 @@ export function WelcomePage() {
         >
           {airingToday == null || airingToday.length > 0 ? (
             <section aria-label="On air today" className="oa-rail-panel">
-              <RailHeader title="On air today" action={{ label: "Schedule", to: "/schedule" }} />
+              <RailHeader title="On air today" live action={{ label: "Schedule", to: "/schedule" }} />
               <OnAirTimeline
                 items={airingToday}
                 openingId={openingAiringId}
