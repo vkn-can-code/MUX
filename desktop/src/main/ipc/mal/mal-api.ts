@@ -5,6 +5,7 @@ import { type Server, createServer } from "node:http";
 import { postAniListGraphql } from "@/main/ipc/anilist/anilist-api";
 import { log } from "@/main/logger";
 import { profileKey } from "@/main/profile-store";
+import { KEYCHAIN_FREE, isLocallySealed, openLocally, sealLocally } from "@/main/secret-store";
 import { appStore } from "@/main/store";
 import type { MalStatus, MalSyncInput } from "@/shared/mal-types";
 
@@ -33,11 +34,18 @@ function readTokens(): MalTokens | null {
   const stored = appStore.get(profileKey(TOKENS_KEY));
   if (typeof stored !== "string" || !stored) return null;
   try {
-    const json = safeStorage.isEncryptionAvailable()
-      ? safeStorage.decryptString(Buffer.from(stored, "base64"))
-      : Buffer.from(stored, "base64").toString("utf8");
+    const local = isLocallySealed(stored);
+    const json = local
+      ? openLocally(stored)
+      : safeStorage.isEncryptionAvailable()
+        ? safeStorage.decryptString(Buffer.from(stored, "base64"))
+        : Buffer.from(stored, "base64").toString("utf8");
+    if (json == null) return null;
     const parsed = JSON.parse(json) as MalTokens;
-    return parsed.accessToken && parsed.refreshToken ? parsed : null;
+    if (!parsed.accessToken || !parsed.refreshToken) return null;
+    // Saved before 1.2.1 through the Keychain: move it off the Keychain (Mac).
+    if (KEYCHAIN_FREE && !local) saveTokens(parsed);
+    return parsed;
   } catch {
     return null;
   }
@@ -45,9 +53,11 @@ function readTokens(): MalTokens | null {
 
 function saveTokens(tokens: MalTokens): void {
   const json = JSON.stringify(tokens);
-  const payload = safeStorage.isEncryptionAvailable()
-    ? safeStorage.encryptString(json).toString("base64")
-    : Buffer.from(json, "utf8").toString("base64");
+  const payload = KEYCHAIN_FREE
+    ? sealLocally(json)
+    : safeStorage.isEncryptionAvailable()
+      ? safeStorage.encryptString(json).toString("base64")
+      : Buffer.from(json, "utf8").toString("base64");
   appStore.set(profileKey(TOKENS_KEY), payload);
 }
 

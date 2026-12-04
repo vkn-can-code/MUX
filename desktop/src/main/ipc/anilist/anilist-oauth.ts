@@ -1,6 +1,7 @@
 import { app, safeStorage, shell } from "electron";
 
 import { profileKey } from "@/main/profile-store";
+import { KEYCHAIN_FREE, isLocallySealed, openLocally, sealLocally } from "@/main/secret-store";
 import { appStore } from "@/main/store";
 import type { AniListIntegrationStatus } from "@/shared/types";
 
@@ -49,10 +50,13 @@ export function getStoredAniListAccessToken(): string | null {
   const stored = typeof value === "string" ? value : undefined;
   if (stored && stored.length > 0) {
     try {
-      if (safeStorage.isEncryptionAvailable()) {
-        return safeStorage.decryptString(Buffer.from(stored, "base64"));
-      }
-      return stored;
+      if (isLocallySealed(stored)) return openLocally(stored);
+      const token = safeStorage.isEncryptionAvailable()
+        ? safeStorage.decryptString(Buffer.from(stored, "base64"))
+        : stored;
+      // Saved before 1.2.1 through the Keychain: move it off the Keychain (Mac).
+      if (KEYCHAIN_FREE && token) saveAniListAccessToken(token);
+      return token;
     } catch {
       return null;
     }
@@ -61,9 +65,11 @@ export function getStoredAniListAccessToken(): string | null {
 }
 
 export function saveAniListAccessToken(token: string): void {
-  const payload = safeStorage.isEncryptionAvailable()
-    ? safeStorage.encryptString(token).toString("base64")
-    : token;
+  const payload = KEYCHAIN_FREE
+    ? sealLocally(token)
+    : safeStorage.isEncryptionAvailable()
+      ? safeStorage.encryptString(token).toString("base64")
+      : token;
   appStore.set(profileKey(ANILIST_ACCESS_TOKEN_STORE_KEY), payload);
 }
 

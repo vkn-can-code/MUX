@@ -275,7 +275,9 @@ const config: ForgeConfig = {
     new FusesPlugin({
       version: FuseVersion.V1,
       [FuseV1Options.RunAsNode]: false,
-      [FuseV1Options.EnableCookieEncryption]: true,
+      // Not on Mac: without an Apple Team ID, Keychain access is tied to each
+      // build, so every update would ask for the login password (see secret-store.ts).
+      [FuseV1Options.EnableCookieEncryption]: process.platform !== "darwin",
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
       [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
