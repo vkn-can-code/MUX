@@ -10,6 +10,55 @@ import { readOfflineProgress, saveOfflineProgress } from "@/renderer/lib/offline
 import { usePlayerPreferences, watchedRatio } from "@/renderer/lib/player-preferences";
 import { readShowPlaybackPrefs, updateShowPlaybackPrefs } from "@/renderer/lib/show-playback-prefs";
 import type { DownloadItem } from "@/shared/download-types";
+import type { AniListMediaListStatus, HistoryEntry } from "@/shared/types";
+
+/** Continue Watching entry for a download (same id format as the online player). */
+async function upsertOfflineHistory(item: DownloadItem, video: HTMLVideoElement): Promise<void> {
+  const ref = item.history;
+  if (!ref || !Number.isFinite(video.duration) || video.duration <= 0) return;
+  if (await window.privacy.getIncognito()) return;
+  const entry: HistoryEntry = {
+    id: `${ref.provider}:${ref.episode.id || ref.episode.providerId}-${ref.episode.index}`,
+    provider: ref.provider as HistoryEntry["provider"],
+    episode: ref.episode,
+    currentDurationMs: Math.floor(video.currentTime * 1000),
+    totalDurationMs: Math.floor(video.duration * 1000),
+    timestamp: Date.now(),
+  };
+  await window.recentlyWatched.upsert(entry).catch(() => undefined);
+}
+
+/** AniList and MyAnimeList progress once a downloaded episode counts as watched. */
+async function syncOfflineProgress(item: DownloadItem): Promise<void> {
+  const mediaId = item.anilistId;
+  if (!mediaId || (await window.privacy.getIncognito())) return;
+  let totalEpisodes: number | undefined;
+  try {
+    const status = await window.anilist.getStatus();
+    if (status.connected) {
+      const details = await window.anilist.getShowDetails(mediaId);
+      totalEpisodes = details.episodes ?? undefined;
+      await window.anilist.syncWatchProgress({
+        mediaId,
+        episodeNumber: item.episodeIndex,
+        totalEpisodes,
+        currentStatus: details.mediaListEntry?.status as AniListMediaListStatus | undefined,
+        listEntryId: details.mediaListEntry?.id,
+        episodeCompleted: true,
+      });
+    }
+  } catch {
+    // best-effort
+  }
+  void window.mal
+    .syncProgress({
+      anilistId: mediaId,
+      episodeNumber: item.episodeIndex,
+      totalEpisodes: totalEpisodes ?? null,
+      episodeCompleted: true,
+    })
+    .catch(() => undefined);
+}
 
 /**
  * Offline player: plays a downloaded episode in MUX's player (mux-media://),
@@ -66,7 +115,10 @@ export function PlayerPage() {
       if (show.speed != null) video.playbackRate = show.speed;
       if (show.volume != null) video.volume = show.volume;
     };
-    const save = () => saveOfflineProgress(item.id, video.currentTime, video.duration);
+    const save = () => {
+      saveOfflineProgress(item.id, video.currentTime, video.duration);
+      void upsertOfflineHistory(item, video);
+    };
     const onTime = () => {
       const now = Date.now();
       if (now - lastSaved > 5000) {
@@ -75,6 +127,8 @@ export function PlayerPage() {
       }
       if (!markedRef.current && video.duration > 0 && video.currentTime / video.duration >= ratio) {
         markedRef.current = true;
+        save();
+        void syncOfflineProgress(item);
         void window.download.markWatched({
           showId: item.showId ?? null,
           showTitle: item.showTitle,

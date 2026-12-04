@@ -1135,6 +1135,13 @@ export function WatchPage() {
 
     await window.download.startDownload({
       showId: episode?.id ? String(episode.id) : undefined,
+      anilistId: anilistListRef.current?.mediaId,
+      history: lastHistoryEntryRef.current
+        ? {
+            provider: lastHistoryEntryRef.current.provider,
+            episode: lastHistoryEntryRef.current.episode,
+          }
+        : undefined,
       showTitle: displayName,
       episodeIndex: currentEpisode,
       mode: playbackMode,

@@ -419,6 +419,25 @@ export function ShowDetailsPage() {
         const quality = pickQuality(res.qualities, opts?.quality);
         await window.download.startDownload({
           showId: String(details?.id || id),
+          anilistId: anilistMediaId ?? undefined,
+          history:
+            details?.providerId || anime?.providerId
+              ? {
+                  provider: providerFromQuery ?? (await window.streamProvider.getActiveProvider()),
+                  episode: {
+                    id: String(details?.id || id),
+                    providerId: String(details?.providerId || anime?.providerId),
+                    title: {
+                      english: details?.title.english ?? undefined,
+                      romanji: details?.title.romaji ?? undefined,
+                      native: details?.title.native ?? undefined,
+                    },
+                    thumbnail: itemThumbnail ?? details?.coverImage ?? null,
+                    index: Number(episodeNumber),
+                    mode,
+                  },
+                }
+              : undefined,
           showTitle: displayName,
           episodeIndex: Number(episodeNumber),
           mode,

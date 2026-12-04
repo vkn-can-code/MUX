@@ -13,6 +13,7 @@ import {
   resolveFfmpegPath,
 } from "@/main/stream-proxy";
 import type {
+  DownloadHistoryRef,
   DownloadItem,
   DownloadSettings,
   DownloadStorageShow,
@@ -58,6 +59,19 @@ const MAX_CONCURRENT_DOWNLOADS = 2;
  */
 const START_GAP_MS = 4000;
 const START_JITTER_MS = 4000;
+
+function isHistoryRef(x: unknown): x is DownloadHistoryRef {
+  if (!x || typeof x !== "object") return false;
+  const r = x as Record<string, unknown>;
+  const ep = r.episode as Record<string, unknown> | undefined;
+  return (
+    typeof r.provider === "string" &&
+    !!ep &&
+    typeof ep.providerId === "string" &&
+    typeof ep.index === "number" &&
+    (ep.mode === "sub" || ep.mode === "dub")
+  );
+}
 
 class DownloadManager {
   private downloads = new Map<string, DownloadItem>();
@@ -384,6 +398,11 @@ class DownloadManager {
     const downloadItem: DownloadItem = {
       id: downloadId,
       showId: typeof params.showId === "string" && params.showId ? params.showId : undefined,
+      anilistId:
+        Number.isInteger(params.anilistId) && Number(params.anilistId) > 0
+          ? params.anilistId
+          : undefined,
+      history: isHistoryRef(params.history) ? params.history : undefined,
       showTitle: params.showTitle,
       episodeIndex: params.episodeIndex,
       mode: params.mode,

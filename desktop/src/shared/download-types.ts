@@ -23,10 +23,28 @@ export interface DownloadItem {
   completedAt?: number;
   /** When the episode passed the watched threshold (for auto-delete). */
   watchedAt?: number;
+  /** AniList id, for progress sync from the offline player. */
+  anilistId?: number;
+  /** Stream source and episode, so offline playback can update Continue Watching. */
+  history?: DownloadHistoryRef;
+}
+
+export interface DownloadHistoryRef {
+  provider: string;
+  episode: {
+    id: string;
+    providerId: string;
+    title: { english?: string; romanji?: string; native?: string };
+    thumbnail: string | null;
+    index: number;
+    mode: "sub" | "dub";
+  };
 }
 
 export interface StartDownloadParams {
   showId?: string;
+  anilistId?: number;
+  history?: DownloadHistoryRef;
   showTitle: string;
   episodeIndex: number;
   mode: "sub" | "dub";
