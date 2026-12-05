@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { type Anime4KInfo, type Anime4KMode, startAnime4K } from "@/renderer/lib/anime4k";
+import {
+  type Anime4KInfo,
+  type Anime4KMode,
+  setAnime4KStepDownNote,
+  startAnime4K,
+} from "@/renderer/lib/anime4k";
+import { usePlayerPreferences } from "@/renderer/lib/player-preferences";
 import { subtitleCueStyle, useSubtitlePreferences } from "@/renderer/lib/subtitle-preferences";
 
 /** Active subtitle lines of the showing text track (the canvas covers native cues). */
@@ -77,6 +83,9 @@ export function Anime4KLayer({
   const infoRef = useRef(onInfo);
   infoRef.current = onInfo;
   const [subtitlePrefs] = useSubtitlePreferences();
+  const [, updatePrefs] = usePlayerPreferences();
+  const updatePrefsRef = useRef(updatePrefs);
+  updatePrefsRef.current = updatePrefs;
 
   // Find the slot and video once the player has mounted them.
   useEffect(() => {
@@ -121,7 +130,29 @@ export function Anime4KLayer({
       setRunning(false);
       unavailableRef.current();
     };
-    startAnime4K(video, canvas, mode, fail, (info) => infoRef.current?.(info))
+    // Too slow for this GPU: step down one mode (Max, Upscale, Sharpen, off).
+    const slow = () => {
+      if (cancelled) return;
+      const lighter: Record<Exclude<Anime4KMode, "off">, Anime4KMode> = {
+        max: "upscale",
+        upscale: "sharpen",
+        sharpen: "off",
+      };
+      const next = lighter[mode];
+      const names: Record<Anime4KMode, string> = {
+        off: "Off",
+        sharpen: "Sharpen",
+        upscale: "Upscale",
+        max: "Max",
+      };
+      setAnime4KStepDownNote(
+        next === "off"
+          ? `Turned off: your graphics card couldn't keep up with ${names[mode]}.`
+          : `Switched to ${names[next]}: your graphics card couldn't keep up with ${names[mode]}.`
+      );
+      updatePrefsRef.current({ anime4k: next });
+    };
+    startAnime4K(video, canvas, mode, fail, (info) => infoRef.current?.(info), slow)
       .then((s) => {
         if (cancelled) s();
         else {

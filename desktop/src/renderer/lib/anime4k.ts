@@ -13,6 +13,15 @@
  */
 export type Anime4KMode = "off" | "sharpen" | "upscale" | "max";
 
+/** Set when the speed guard stepped down from a heavier mode this session. */
+let stepDownNote: string | null = null;
+export function anime4kStepDownNote(): string | null {
+  return stepDownNote;
+}
+export function setAnime4KStepDownNote(note: string | null): void {
+  stepDownNote = note;
+}
+
 /** What the upscaler is doing, for the menu ("720p → 1440p"). */
 export interface Anime4KInfo {
   sourceHeight: number;
@@ -68,7 +77,9 @@ export async function startAnime4K(
   canvas: HTMLCanvasElement,
   mode: Exclude<Anime4KMode, "off">,
   onLost: () => void,
-  onInfo?: (info: Anime4KInfo) => void
+  onInfo?: (info: Anime4KInfo) => void,
+  /** The GPU can't keep up with the video's frame rate in this mode. */
+  onSlow?: () => void
 ): Promise<() => void> {
   if (!isAnime4KSupported()) throw new Error("WebGPU is not available");
   if (video.videoWidth === 0) {
@@ -163,15 +174,49 @@ export async function startAnime4K(
     device.queue.submit([encoder.finish()]);
   };
 
+  // Speed guard: time each frame's GPU work (submit until done) against the
+  // video's frame interval. If the median of the last 60 frames takes over 85%
+  // of the interval, playback would stutter: report it so a lighter mode runs.
+  const gpuTimes: number[] = [];
+  let busy = false;
+  let lastMediaTime = -1;
+  let frameInterval = 1 / 24;
+  let reportedSlow = false;
+  const measure = (startedAt: number) => {
+    busy = true;
+    void device.queue.onSubmittedWorkDone().then(() => {
+      busy = false;
+      if (stopped || reportedSlow) return;
+      gpuTimes.push((performance.now() - startedAt) / 1000);
+      if (gpuTimes.length < 60) return;
+      const median = [...gpuTimes].sort((a, b) => a - b)[30] ?? 0;
+      gpuTimes.length = 0;
+      if (median > frameInterval * 0.85) {
+        reportedSlow = true;
+        onSlow?.();
+      }
+    });
+  };
+
   // One pass per new video frame (paused video: none, except after a seek).
   let handle = 0;
-  const onFrame = () => {
+  const onFrame = (_now: number, meta: VideoFrameCallbackMetadata) => {
     if (stopped) return;
-    try {
-      draw();
-    } catch {
-      onLost();
-      return;
+    if (lastMediaTime >= 0 && !video.paused) {
+      const delta = meta.mediaTime - lastMediaTime;
+      if (delta > 0.005 && delta < 0.2) frameInterval = frameInterval * 0.9 + delta * 0.1;
+    }
+    lastMediaTime = meta.mediaTime;
+    // Previous frame still on the GPU: skip this one rather than queue up lag.
+    if (!busy) {
+      try {
+        const startedAt = performance.now();
+        draw();
+        if (!video.paused) measure(startedAt);
+      } catch {
+        onLost();
+        return;
+      }
     }
     handle = video.requestVideoFrameCallback(onFrame);
   };

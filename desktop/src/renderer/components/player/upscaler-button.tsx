@@ -3,7 +3,12 @@ import React from "react";
 
 import { Button } from "@/renderer/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/renderer/components/ui/popover";
-import type { Anime4KInfo, Anime4KMode } from "@/renderer/lib/anime4k";
+import {
+  type Anime4KInfo,
+  type Anime4KMode,
+  anime4kStepDownNote,
+  setAnime4KStepDownNote,
+} from "@/renderer/lib/anime4k";
 import { usePlayerPreferences } from "@/renderer/lib/player-preferences";
 import { cn } from "@/renderer/lib/utils";
 
@@ -96,6 +101,7 @@ export function UpscalerOptions({
               aria-pressed={mode === option.id}
               onClick={() => {
                 onModeChange?.();
+                setAnime4KStepDownNote(null);
                 updatePrefs({ anime4k: option.id });
               }}
               className={cn(
@@ -119,6 +125,9 @@ export function UpscalerOptions({
       ) : null}
 
       <p className="text-xs leading-relaxed text-white/60">
+        {anime4kStepDownNote() ? (
+          <p className="text-xs leading-relaxed text-amber-300">{anime4kStepDownNote()}</p>
+        ) : null}
         {error
           ? "The upscaler couldn't start on this graphics card, so it's off."
           : DESCRIPTIONS[mode]}
