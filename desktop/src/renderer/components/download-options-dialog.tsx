@@ -84,6 +84,20 @@ export function pickQuality(
   );
 }
 
+/** "About 340 MB" from a stream's bitrate and the episode length, or null if unknown. */
+function estimateBytes(
+  q: DownloadQualityOption | undefined,
+  minutes: number | null
+): number | null {
+  if (!q?.bandwidth || !minutes) return null;
+  return (q.bandwidth / 8) * minutes * 60;
+}
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(bytes >= 1e10 ? 0 : 1)} GB`;
+  return `${Math.max(1, Math.round(bytes / 1e6 / 10) * 10)} MB`;
+}
+
 export function DownloadOptionsDialog({
   open,
   onOpenChange,
@@ -92,6 +106,7 @@ export function DownloadOptionsDialog({
   availableModes,
   defaultMode,
   fetchQualities,
+  episodeMinutes = null,
   onConfirm,
 }: {
   open: boolean;
@@ -101,8 +116,13 @@ export function DownloadOptionsDialog({
   showTitle: string;
   availableModes: Record<DownloadMode, boolean>;
   defaultMode: DownloadMode;
-  /** Single episode only: loads that episode's renditions for a mode. */
+  /**
+   * Loads the (first) episode's renditions for a mode: the exact list for one
+   * episode, and the basis of the size estimate for several.
+   */
   fetchQualities?: (mode: DownloadMode) => Promise<DownloadQualityOption[]>;
+  /** Episode length in minutes, for the size estimate. */
+  episodeMinutes?: number | null;
   onConfirm: (options: { mode: DownloadMode; quality: QualityChoice }) => void;
 }) {
   const single = episodes.length === 1;
@@ -123,9 +143,10 @@ export function DownloadOptionsDialog({
     // Depends on the two booleans, not the object (a new one is passed each render).
   }, [open, availableModes.sub, availableModes.dub, defaultMode]);
 
-  // Single episode: load its real renditions whenever the mode changes.
+  // Load the renditions whenever the mode changes (one episode: to pick from;
+  // several: to estimate the size of each preset).
   useEffect(() => {
-    if (!open || !single || !fetchQualities) return;
+    if (!open || !fetchQualities) return;
     let cancelled = false;
     setLoadingQualities(true);
     setQualityError(null);
@@ -168,6 +189,16 @@ export function DownloadOptionsDialog({
   };
 
   const sortedQualities = qualities ? [...qualities].sort((a, b) => rank(b) - rank(a)) : [];
+  const chosen = single
+    ? sortedQualities.find((q) => q.id === exactId)
+    : pickQuality(qualities ?? undefined, { kind: "preset", preset });
+  const perEpisode = estimateBytes(chosen, episodeMinutes);
+  const sizeText =
+    perEpisode == null
+      ? null
+      : single
+        ? `About ${formatSize(perEpisode)}`
+        : `About ${formatSize(perEpisode)} per episode, ${formatSize(perEpisode * episodes.length)} in total`;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -274,6 +305,13 @@ export function DownloadOptionsDialog({
                 </p>
               </>
             )}
+            {sizeText ? (
+              <p className="text-xs text-muted-foreground">
+                {sizeText}
+                {chosen?.label && !single ? ` (${chosen.label} for episode ${episodes[0]})` : ""}.
+                Sizes are estimated from the stream's bitrate.
+              </p>
+            ) : null}
           </fieldset>
 
           <div className="flex justify-end gap-2 pt-1">

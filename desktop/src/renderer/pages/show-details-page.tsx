@@ -789,7 +789,8 @@ export function ShowDetailsPage() {
           dub: (downloadRequest ?? []).every((r) => dubEpisodes.includes(r.episode)),
         }}
         defaultMode={activeMode}
-        fetchQualities={downloadRequest?.length === 1 ? fetchDownloadQualities : undefined}
+        fetchQualities={fetchDownloadQualities}
+        episodeMinutes={details?.duration ?? null}
         onConfirm={(options) => {
           runDownloads(downloadRequest ?? [], options, selectMode);
         }}
