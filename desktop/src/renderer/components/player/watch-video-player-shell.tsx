@@ -29,6 +29,7 @@ import {
   useSubtitlePreferences,
 } from "@/renderer/lib/subtitle-preferences";
 import { cn } from "@/renderer/lib/utils";
+import type { PartyEpisode } from "@/renderer/lib/watch-party";
 import type { SkipTimeSegment } from "@/shared/skip-times-types";
 
 import { Button } from "../ui/button";
@@ -37,6 +38,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Anime4KLayer } from "./anime4k-layer";
 import { useHotkeyBadge } from "./hotkey-badge";
 import { type PlayerSubtitleTrack, VideoJsReactPlayer } from "./videojs-react-player";
+import { WatchPartyButton, WatchPartyElsewhere, useWatchPartySync } from "./watch-party";
 
 const watchSelectTriggerClass =
   "h-8 w-[160px] border-white/25 bg-white/[0.12] text-white shadow-sm backdrop-blur-xl ring-offset-0 ring-offset-transparent placeholder:text-white/55 focus:ring-2 focus:ring-white/30 focus:ring-offset-0 hover:bg-white/[0.18] [&>svg]:text-white/75";
@@ -127,6 +129,8 @@ interface WatchVideoPlayerShellProps {
   nextSourceLabel?: string | null;
   onTryNextSource?: () => void;
   onRetryStream: () => void;
+  /** This episode for watch party sync (null: party controls hidden). */
+  partyEpisode?: PartyEpisode | null;
   onLoadedMetadata: React.ReactEventHandler<HTMLVideoElement>;
   onPause: React.ReactEventHandler<HTMLVideoElement>;
   onEnded: React.ReactEventHandler<HTMLVideoElement>;
@@ -135,6 +139,7 @@ interface WatchVideoPlayerShellProps {
 }
 
 export function WatchVideoPlayerShell({
+  partyEpisode,
   playUrl,
   streamRevision,
   loadingEpisode,
@@ -184,6 +189,7 @@ export function WatchVideoPlayerShell({
   const [isSourceSelectOpen, setIsSourceSelectOpen] = useState(false);
   const [isSubtitleStyleOpen, setIsSubtitleStyleOpen] = useState(false);
   const [isSharpenOpen, setIsSharpenOpen] = useState(false);
+  const [isPartyOpen, setIsPartyOpen] = useState(false);
   /** Set when the GPU couldn't run sharpening this session. */
   const [sharpenError, setSharpenError] = useState(false);
   // Space, F, M, arrows… work without clicking the player first.
@@ -485,6 +491,7 @@ export function WatchVideoPlayerShell({
   }, [playUrl, streamRevision, videoRef]);
 
   const mini = useMiniPlayer();
+  useWatchPartySync(videoRef, partyEpisode ?? null, `${streamRevision}:${playUrl}`);
 
   // I toggles the mini player, Esc leaves it.
   useEffect(() => {
@@ -527,6 +534,7 @@ export function WatchVideoPlayerShell({
     isSubtitleSelectOpen ||
     isSubtitleStyleOpen ||
     isSharpenOpen ||
+    isPartyOpen ||
     isQualitySelectOpen ||
     isSourceSelectOpen;
 
@@ -610,6 +618,7 @@ export function WatchVideoPlayerShell({
                 updatePrefs({ anime4k: "off" });
               }}
             />
+            <WatchPartyElsewhere />
             {hotkeyBadge.badge}
             {autoSkipNotice && autoNextSecondsLeft == null && !playbackError ? (
               <div
@@ -938,6 +947,9 @@ export function WatchVideoPlayerShell({
                 ))}
               </SelectContent>
             </Select>
+          ) : null}
+          {playUrl && partyEpisode ? (
+            <WatchPartyButton open={isPartyOpen} onOpenChange={setIsPartyOpen} />
           ) : null}
           {playUrl && isAnime4KSupported() ? (
             <Popover open={isSharpenOpen} onOpenChange={setIsSharpenOpen}>

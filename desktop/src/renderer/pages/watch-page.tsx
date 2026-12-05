@@ -11,6 +11,7 @@ import { WatchVideoPlayerShell } from "@/renderer/components/player/watch-video-
 import { Button } from "@/renderer/components/ui/button";
 import { useGoBack } from "@/renderer/hooks/use-go-back";
 import { usePlayerPreferences, watchedRatio } from "@/renderer/lib/player-preferences";
+import type { PartyEpisode } from "@/renderer/lib/watch-party";
 import type { DownloadItem } from "@/shared/download-types";
 import type { SkipTimeSegment } from "@/shared/skip-times-types";
 import {
@@ -1163,6 +1164,18 @@ export function WatchPage() {
     playbackMode,
   ]);
 
+  // Watch party: same key on every copy for this show, episode and sub/dub.
+  const partyEpisode: PartyEpisode | null = episode
+    ? {
+        key: `${episode.id}:${currentEpisode}:${playbackMode}`,
+        label: `${displayName}, Episode ${currentEpisode}`,
+        state: {
+          episode: { ...episode, index: currentEpisode, mode: playbackMode },
+          providerOverride: streamProviderOverride,
+        },
+      }
+    : null;
+
   return (
     <div className="flex h-full min-h-0 w-full flex-1 flex-col lg:flex-row">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -1174,6 +1187,7 @@ export function WatchPage() {
           streamError={error}
           playbackError={playbackError}
           displayName={displayName}
+          partyEpisode={partyEpisode}
           isDub={playbackMode === "dub"}
           showLoading={showLoading}
           hasShowDetails={Boolean(showDetails)}
