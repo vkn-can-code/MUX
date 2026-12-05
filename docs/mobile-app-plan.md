@@ -25,8 +25,8 @@ Sources: [Android Developers Blog](https://android-developers.googleblog.com/202
 ### Steps
 
 1. **Package name.** `com.vkncancode.mux`. Android package names cannot contain hyphens, so the desktop bundle id `com.vkn-can-code.mux` can't be reused. The name is permanent once registered.
-2. **Release key.** Generate one RSA 4096 key with `keytool`, valid for 30 years, kept beside the desktop keys in `~/.mux-signing/` with an offline backup. It never goes in the repository; CI gets it as a base64 secret, like the desktop signing key. Losing this key means no installed copy can ever update again.
-3. **Register.** Create an Android Developer Console account under the maintainer's verified identity (government ID; Google may charge a one-time fee). Register the package name and the key's SHA-256 certificate fingerprint, and complete the key-ownership check Google asks for (signing a small APK it provides).
+2. **Release key (free).** Android doesn't use paid certificates: an APK is signed with a self-signed key made locally, and Android only checks that every update carries the same key. Generate one RSA 4096 key with `keytool`, valid for 30 years, kept beside the desktop keys in `~/.mux-signing/` with an offline backup. It never goes in the repository; CI gets it as a base64 secret, like the desktop signing key. Losing this key means no installed copy can ever update again.
+3. **Register.** Create an Android Developer Console account under the maintainer's verified identity (government ID). This is a registration of who owns the key, not a certificate purchase; check the console's current terms for any fee before signing up. Register the package name and the key's SHA-256 certificate fingerprint, and complete the key-ownership check Google asks for (signing a small APK it provides).
 4. **Signing scheme.** Sign with `apksigner` using APK Signature Scheme v2 and v3. v3 allows a key rotation later (a signed lineage) without breaking updates.
 5. **Behave like a trusted app.** Play Protect's scanner flags patterns, so the app must avoid them:
    - Target the current Android SDK (API 36) and keep up each year.
@@ -62,6 +62,6 @@ The desktop app splits into an Electron main process (Node: provider scraping, r
 
 ## Decisions needed from the maintainer
 
-- Creating the Android Developer Console account: it requires the maintainer's own identity documents, and possibly a fee. Nobody else can do this step.
+- Creating the Android Developer Console account: it requires the maintainer's own identity documents. Nobody else can do this step. No certificate needs to be bought; the signing key is self-made.
 - The package name above, since it can never change.
 - Whether to support Android TV (D-pad navigation) in the first release or later.
