@@ -1,4 +1,4 @@
-import { Check, Copy, Users } from "lucide-react";
+import { Check, Copy, Send, Users } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -7,6 +7,7 @@ import { Input } from "@/renderer/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/renderer/components/ui/popover";
 import { cn } from "@/renderer/lib/utils";
 import {
+  PARTY_REACTIONS,
   type PartyEpisode,
   type PartyMessage,
   isPartyLeader,
@@ -18,6 +19,9 @@ import {
   onPartyPeerJoin,
   partyJoinedAt,
   sendParty,
+  sendPartyChat,
+  sendPartyReaction,
+  setPartyChatOpen,
   setPartyElsewhere,
   usePartyState,
 } from "@/renderer/lib/watch-party";
@@ -122,6 +126,113 @@ export function useWatchPartySync(
   }, [active, videoRef, sourceKey, episode?.key]);
 }
 
+/** This profile's name, as friends see it in the party. */
+function useProfileName(): string {
+  const [name, setName] = useState("Friend");
+  useEffect(() => {
+    void window.profiles.get().then((s) => {
+      setName(s.profiles.find((p) => p.id === s.activeId)?.name ?? "Friend");
+    });
+  }, []);
+  return name;
+}
+
+/** Reactions floating up over the video (everyone's, yours included). */
+export function WatchPartyReactions() {
+  const party = usePartyState();
+  if (!party.code || party.reactions.length === 0) return null;
+  return (
+    <div aria-hidden className="pointer-events-none absolute bottom-24 right-8 z-30 h-64 w-24">
+      {party.reactions.map((r, i) => (
+        <span
+          key={r.id}
+          className="oa-party-float absolute bottom-0 flex flex-col items-center"
+          style={{ left: `${(i * 37) % 60}%` }}
+        >
+          <span className="text-3xl drop-shadow">{r.emoji}</span>
+          <span className="rounded bg-black/60 px-1 text-[10px] text-white/80">{r.name}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Chat log, message box and reaction buttons for an active party. */
+function PartyChat() {
+  const party = usePartyState();
+  const name = useProfileName();
+  const [text, setText] = useState("");
+  const logRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [party.chat.length]);
+  return (
+    <div className="space-y-2">
+      <div className="flex justify-between">
+        {PARTY_REACTIONS.map((emoji) => (
+          <button
+            key={emoji}
+            type="button"
+            aria-label={`React ${emoji}`}
+            onClick={() => sendPartyReaction(emoji, name)}
+            className="rounded-md px-1.5 py-0.5 text-xl transition-transform hover:scale-125 hover:bg-white/10 active:scale-95"
+          >
+            {emoji}
+          </button>
+        ))}
+      </div>
+      <div
+        ref={logRef}
+        aria-live="polite"
+        className="h-36 space-y-1.5 overflow-y-auto rounded-lg border border-white/10 p-2 text-sm"
+      >
+        {party.chat.length === 0 ? (
+          <p className="pt-10 text-center text-xs text-white/40">Messages stay in this party.</p>
+        ) : (
+          party.chat.map((m) => (
+            <p key={m.id} className="break-words leading-snug">
+              <span
+                className={cn("font-medium", m.mine ? "text-[hsl(var(--volt))]" : "text-white")}
+              >
+                {m.mine ? "You" : m.name}
+              </span>{" "}
+              <span className="text-white/80">{m.text}</span>
+            </p>
+          ))
+        )}
+      </div>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          sendPartyChat(text, name);
+          setText("");
+        }}
+      >
+        <Input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Message"
+          maxLength={300}
+          aria-label="Message the party"
+          className="h-8 border-white/20 bg-transparent text-white placeholder:text-white/40"
+        />
+        <Button
+          type="submit"
+          size="sm"
+          variant="secondary"
+          className="h-8 px-2.5"
+          disabled={!text.trim()}
+          aria-label="Send"
+        >
+          <Send className="h-3.5 w-3.5" />
+        </Button>
+      </form>
+    </div>
+  );
+}
+
 /** "Ana is on Episode 5" with a Follow button, when a friend is elsewhere. */
 export function WatchPartyElsewhere() {
   const party = usePartyState();
@@ -162,6 +273,10 @@ export function WatchPartyButton({
   const [inputError, setInputError] = useState<string | null>(null);
   const active = party.code != null;
   const friends = party.peers.length;
+  useEffect(() => {
+    setPartyChatOpen(open);
+    return () => setPartyChatOpen(false);
+  }, [open]);
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -182,6 +297,12 @@ export function WatchPartyButton({
             <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[hsl(var(--volt))] px-1 text-[10px] font-bold text-black">
               {friends + 1}
             </span>
+          ) : null}
+          {party.unread > 0 ? (
+            <span
+              aria-label={`${party.unread} new messages`}
+              className="absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-full border border-black bg-red-500"
+            />
           ) : null}
         </Button>
       </PopoverTrigger>
@@ -223,6 +344,7 @@ export function WatchPartyButton({
                 ? "Waiting for friends. Share the code; they enter it under Watch together."
                 : `Watching with ${party.peers.map((p) => p.name).join(", ")}.`}
             </p>
+            {friends > 0 ? <PartyChat /> : null}
             <Button
               type="button"
               variant="outline"

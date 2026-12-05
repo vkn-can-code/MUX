@@ -41,8 +41,33 @@ export interface PartyPeer {
   name: string;
 }
 
+/** Reactions anyone can send (peers can only pick from these). */
+export const PARTY_REACTIONS = ["😂", "😮", "😭", "🔥", "❤️", "👏"] as const;
+export type PartyReaction = (typeof PARTY_REACTIONS)[number];
+
+export interface PartyChatMessage {
+  id: string;
+  name: string;
+  text: string;
+  /** Sent by this copy. */
+  mine: boolean;
+  at: number;
+}
+
+export interface PartyFloatingReaction {
+  id: string;
+  emoji: PartyReaction;
+  name: string;
+}
+
 export interface PartyState {
   code: string | null;
+  /** Last 100 chat messages, oldest first. */
+  chat: PartyChatMessage[];
+  /** Chat messages from others since the party panel was last open. */
+  unread: number;
+  /** Reactions currently floating over the video. */
+  reactions: PartyFloatingReaction[];
   status: "idle" | "connecting" | "connected";
   peers: PartyPeer[];
   /** Someone else is on a different episode (offer to follow). */
@@ -55,7 +80,18 @@ const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 type Room = Awaited<ReturnType<typeof openRoom>>;
 let room: Room | null = null;
-let state: PartyState = { code: null, status: "idle", peers: [], elsewhere: null, error: null };
+const EMPTY: PartyState = {
+  code: null,
+  status: "idle",
+  peers: [],
+  elsewhere: null,
+  error: null,
+  chat: [],
+  unread: 0,
+  reactions: [],
+};
+let state: PartyState = EMPTY;
+let chatOpen = false;
 const listeners = new Set<() => void>();
 const messageHandlers = new Set<(msg: PartyMessage, from: string) => void>();
 const joinHandlers = new Set<(peerId: string) => void>();
@@ -128,7 +164,8 @@ async function openRoom(code: string) {
   const { joinRoom } = await import("trystero");
   const r = joinRoom({ appId: APP_ID, password: code }, code);
   const [action] = [r.makeAction<PartyMessage>("sync")];
-  return { r, action };
+  const social = r.makeAction<{ type: "chat" | "react"; name: string; text: string }>("social");
+  return { r, action, social };
 }
 
 let joinedAt = 0;
@@ -140,7 +177,7 @@ export function partyJoinedAt(): number {
 export async function joinParty(code: string): Promise<void> {
   await leaveParty();
   joinedAt = Date.now();
-  setState({ code, status: "connecting", peers: [], elsewhere: null, error: null });
+  setState({ ...EMPTY, code, status: "connecting" });
   try {
     const opened = await openRoom(code);
     if (state.code !== code) {
@@ -158,6 +195,21 @@ export async function joinParty(code: string): Promise<void> {
     opened.r.onPeerLeave(({ peerId }) => {
       const peers = state.peers.filter((p) => p.id !== peerId);
       setState({ peers, status: peers.length > 0 ? "connected" : "connecting" });
+    });
+    opened.social.onMessage((data, { peerId }) => {
+      if (!data || typeof data !== "object") return;
+      const d = data as Record<string, unknown>;
+      const name =
+        typeof d.name === "string" && d.name.trim() ? d.name.slice(0, 32) : peerName(peerId);
+      if (d.type === "chat" && typeof d.text === "string" && d.text.trim()) {
+        addChat({ name, text: d.text.trim().slice(0, 300), mine: false });
+      } else if (
+        d.type === "react" &&
+        typeof d.text === "string" &&
+        (PARTY_REACTIONS as readonly string[]).includes(d.text)
+      ) {
+        floatReaction(d.text as PartyReaction, name);
+      }
     });
     opened.action.onMessage((data, { peerId }) => {
       const msg = parseMessage(data);
@@ -177,8 +229,51 @@ export async function joinParty(code: string): Promise<void> {
 export async function leaveParty(): Promise<void> {
   const current = room;
   room = null;
-  setState({ code: null, status: "idle", peers: [], elsewhere: null, error: null });
+  setState(EMPTY);
   await current?.r.leave().catch(() => undefined);
+}
+
+function peerName(peerId: string): string {
+  return state.peers.find((p) => p.id === peerId)?.name ?? "Friend";
+}
+
+let localId = 0;
+function addChat(msg: Omit<PartyChatMessage, "id" | "at">) {
+  const entry = { ...msg, id: `${Date.now()}-${localId++}`, at: Date.now() };
+  setState({
+    chat: [...state.chat, entry].slice(-100),
+    unread: msg.mine || chatOpen ? state.unread : state.unread + 1,
+  });
+}
+
+function floatReaction(emoji: PartyReaction, name: string) {
+  // At most 12 on screen, so a flood can't cover the video.
+  const item = { id: `${Date.now()}-${localId++}`, emoji, name };
+  setState({ reactions: [...state.reactions, item].slice(-12) });
+  window.setTimeout(() => {
+    setState({ reactions: state.reactions.filter((r) => r.id !== item.id) });
+  }, 2600);
+}
+
+/** Sends a chat line to everyone in the party. */
+export function sendPartyChat(text: string, name: string): void {
+  const clean = text.trim().slice(0, 300);
+  if (!clean || !room) return;
+  addChat({ name, text: clean, mine: true });
+  void room.social.send({ type: "chat", name, text: clean }).catch(() => undefined);
+}
+
+/** Sends a reaction; it floats over everyone's video, yours included. */
+export function sendPartyReaction(emoji: PartyReaction, name: string): void {
+  if (!room) return;
+  floatReaction(emoji, name);
+  void room.social.send({ type: "react", name, text: emoji }).catch(() => undefined);
+}
+
+/** The party panel is open: its chat counts as read. */
+export function setPartyChatOpen(open: boolean): void {
+  chatOpen = open;
+  if (open && state.unread > 0) setState({ unread: 0 });
 }
 
 export function sendParty(msg: PartyMessage, target?: string): void {
