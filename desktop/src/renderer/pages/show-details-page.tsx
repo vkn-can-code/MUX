@@ -48,6 +48,7 @@ import {
   showPathForResolved,
   stripAniListDescription,
 } from "@/renderer/lib/anilist-helpers";
+import { queueDownloads } from "@/renderer/lib/download-queue";
 import { watchedRatio } from "@/renderer/lib/player-preferences";
 import { cn } from "@/renderer/lib/utils";
 import { isStreamProviderEnabled, isStreamProviderName } from "@/shared/stream-providers";
@@ -146,7 +147,6 @@ export function ShowDetailsPage() {
   const [activeMode, setActiveMode] = useState<AnimeMode>(state?.anime?.mode ?? "sub");
   const [episodeQuery, setEpisodeQuery] = useState("");
   const [episodeSort, setEpisodeSort] = useState<EpisodeSort>("newest");
-  const [downloadAllBusy, setDownloadAllBusy] = useState(false);
   /** Multi-select mode for downloading several episodes at once. */
   const [selectMode, setSelectMode] = useState(false);
   /** Selected episode keys, `${mode}-${episode}`, so sub and dub selections stay apart. */
@@ -646,23 +646,36 @@ export function ShowDetailsPage() {
     setDownloadRequest(cards.map((c) => ({ episode: c.episode, thumbnail: c.thumbnail })));
   };
 
-  /** Runs after the dialog: one episode, or a batch resolved one at a time. */
-  const runDownloads = async (
+  /**
+   * Runs after the dialog. Episodes go to the app-wide queue (streams are looked
+   * up one at a time); a multi-select download then opens the Downloads page,
+   * where the whole batch shows under In Progress.
+   */
+  const runDownloads = (
     items: Array<{ episode: string; thumbnail: string | null }>,
-    options: { mode: AnimeMode; quality: QualityChoice }
+    options: { mode: AnimeMode; quality: QualityChoice },
+    fromSelection: boolean
   ) => {
     const batch = items.length > 1;
-    if (batch) setDownloadAllBusy(true);
-    try {
-      // Resolve streams one at a time so providers aren't hit with a burst of requests.
-      for (const [i, item] of items.entries()) {
-        // Space out lookups (1-2.5s, randomized) so a batch isn't a burst of requests.
-        if (i > 0) await new Promise((r) => setTimeout(r, 1000 + Math.random() * 1500));
-        await handleDownloadEpisode(item.episode, item.thumbnail, { batch, ...options });
-      }
-      if (batch) exitSelectMode();
-    } finally {
-      if (batch) setDownloadAllBusy(false);
+    // Show them as downloading right away, while they wait their turn.
+    setDownloadMap((prev) => {
+      const next = { ...prev };
+      for (const item of items) next[`${options.mode}-${item.episode}`] = "downloading";
+      return next;
+    });
+    queueDownloads(
+      items.map((item) => ({
+        key: `${displayName}|${options.mode}-${item.episode}`,
+        showTitle: displayName,
+        episodeIndex: Number(item.episode),
+        mode: options.mode,
+        thumbnail: item.thumbnail ?? details?.coverImage ?? null,
+        start: () => handleDownloadEpisode(item.episode, item.thumbnail, { batch, ...options }),
+      }))
+    );
+    if (fromSelection) {
+      exitSelectMode();
+      navigate("/downloads");
     }
   };
 
@@ -778,8 +791,7 @@ export function ShowDetailsPage() {
         defaultMode={activeMode}
         fetchQualities={downloadRequest?.length === 1 ? fetchDownloadQualities : undefined}
         onConfirm={(options) => {
-          const items = downloadRequest ?? [];
-          void runDownloads(items, options);
+          runDownloads(downloadRequest ?? [], options, selectMode);
         }}
       />
       <Dialog
@@ -1170,7 +1182,7 @@ export function ShowDetailsPage() {
               type="button"
               size="sm"
               className="gap-2"
-              disabled={downloadAllBusy || selectedDownloadable.length === 0}
+              disabled={selectedDownloadable.length === 0}
               onClick={() => {
                 handleDownloadSelected();
               }}
@@ -1180,11 +1192,7 @@ export function ShowDetailsPage() {
                   : undefined
               }
             >
-              {downloadAllBusy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4" />
-              )}
+              <Download className="h-4 w-4" />
               Download{selectedDownloadable.length > 0 ? ` ${selectedDownloadable.length}` : ""}
             </Button>
             <Button

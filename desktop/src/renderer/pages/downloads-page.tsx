@@ -5,6 +5,7 @@ import { DownloadLibrary } from "@/renderer/components/download-library";
 import { StorageManager } from "@/renderer/components/storage-manager";
 import { Badge } from "@/renderer/components/ui/badge";
 import { Button } from "@/renderer/components/ui/button";
+import { usePendingDownloads } from "@/renderer/lib/download-queue";
 import type { DownloadItem } from "@/shared/download-types";
 
 function formatSeconds(seconds?: number): string {
@@ -25,6 +26,7 @@ function formatBytes(bytes?: number): string {
 }
 
 export function DownloadsPage() {
+  const pendingDownloads = usePendingDownloads();
   const [downloads, setDownloads] = useState<DownloadItem[]>([]);
   const [loading, setLoading] = useState(true);
   /** Bumped when files are deleted, so the storage view reloads. */
@@ -93,6 +95,18 @@ export function DownloadsPage() {
   const activeDownloads = downloads.filter(
     (d) => d.status === "downloading" || d.status === "queued"
   );
+  // Queued episodes the downloader doesn't list yet (it lists them once started).
+  const waiting = pendingDownloads.filter(
+    (p) =>
+      !downloads.some(
+        (d) =>
+          d.showTitle === p.showTitle &&
+          d.episodeIndex === p.episodeIndex &&
+          d.mode === p.mode &&
+          d.status !== "error" &&
+          d.status !== "cancelled"
+      )
+  );
   const completedDownloads = downloads.filter((d) => d.status === "completed");
   const failedDownloads = downloads.filter((d) => d.status === "error" || d.status === "cancelled");
 
@@ -139,7 +153,7 @@ export function DownloadsPage() {
         <div className="flex items-center justify-center p-16 text-muted-foreground">
           <Loader2 className="h-8 w-8 animate-spin" />
         </div>
-      ) : downloads.length === 0 ? (
+      ) : downloads.length === 0 && pendingDownloads.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border p-16 text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
             <Download className="h-7 w-7 text-muted-foreground" />
@@ -153,9 +167,11 @@ export function DownloadsPage() {
       ) : (
         <div className="flex flex-col gap-8">
           {/* Active Downloads */}
-          {activeDownloads.length > 0 && (
+          {activeDownloads.length + waiting.length > 0 && (
             <section className="flex flex-col gap-3">
-              <h2 className="text-lg font-medium">In Progress ({activeDownloads.length})</h2>
+              <h2 className="text-lg font-medium">
+                In Progress ({activeDownloads.length + waiting.length})
+              </h2>
               <div className="flex flex-col gap-3">
                 {activeDownloads.map((item) => (
                   <div
@@ -230,6 +246,37 @@ export function DownloadsPage() {
                       >
                         Cancel
                       </Button>
+                    </div>
+                  </div>
+                ))}
+                {/* Picked for download, waiting for their turn to look up the stream. */}
+                {waiting.map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex items-center gap-4 rounded-xl border border-dashed border-border bg-card/40 p-4"
+                  >
+                    {item.thumbnail ? (
+                      <img
+                        src={item.thumbnail}
+                        alt=""
+                        className="h-16 w-28 shrink-0 rounded-lg bg-muted object-cover opacity-70"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-28 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                        <Download className="h-6 w-6" />
+                      </div>
+                    )}
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate font-semibold">{item.showTitle}</span>
+                        <Badge variant="secondary" className="text-xs">
+                          Episode {item.episodeIndex}
+                        </Badge>
+                        <Badge variant="outline" className="text-xs uppercase">
+                          {item.mode}
+                        </Badge>
+                      </div>
+                      <span className="text-xs text-muted-foreground">Waiting...</span>
                     </div>
                   </div>
                 ))}
