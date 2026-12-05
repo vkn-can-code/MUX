@@ -104,6 +104,11 @@ function buildWatchHistoryEntry(
   };
 }
 
+/** Drops Electron's "Error invoking remote method '...': Error:" prefix. */
+function ipcErrorText(message: string): string {
+  return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+}
+
 interface WatchState {
   episode: Episode;
   /** Saved position from Continue watching (ms). */
@@ -502,7 +507,7 @@ export function WatchPage() {
         );
       } catch (err) {
         if (activeLoadTokenRef.current !== loadToken) return;
-        setError(err instanceof Error ? err.message : "Failed to load stream");
+        setError(err instanceof Error ? ipcErrorText(err.message) : "Failed to load stream");
       } finally {
         if (activeLoadTokenRef.current === loadToken) {
           setLoadingEpisode(false);
@@ -952,7 +957,7 @@ export function WatchPage() {
           setStreamRevision((r) => r + 1);
         } catch (err) {
           if (activeLoadTokenRef.current !== loadToken) return;
-          setError(err instanceof Error ? err.message : "Failed to switch quality");
+          setError(err instanceof Error ? ipcErrorText(err.message) : "Failed to switch quality");
         } finally {
           if (activeLoadTokenRef.current === loadToken) {
             setLoadingEpisode(false);

@@ -454,6 +454,33 @@ export async function allAnimeGql<T>(
   query: string,
   persistedQueryHash?: string
 ): Promise<T> {
+  try {
+    return await allAnimeGqlOnce<T>(variables, query, persistedQueryHash);
+  } catch (error: unknown) {
+    // AllAnime rotates its request signing; a stale key or build id gets a 400.
+    // Fetch fresh values and try once more before giving up.
+    if (!persistedQueryHash || !(error instanceof AllAnimeHttpError) || error.status !== 400) {
+      throw error;
+    }
+    await refreshAaCrypto();
+    return allAnimeGqlOnce<T>(variables, query, persistedQueryHash);
+  }
+}
+
+class AllAnimeHttpError extends Error {
+  constructor(
+    readonly status: number,
+    statusText: string
+  ) {
+    super(`allanime request failed: ${status} ${statusText}`);
+  }
+}
+
+async function allAnimeGqlOnce<T>(
+  variables: unknown,
+  query: string,
+  persistedQueryHash?: string
+): Promise<T> {
   const crypto = persistedQueryHash ? await ensureAaCrypto() : null;
   const episodeQuery =
     persistedQueryHash && crypto && crypto.queryHash === persistedQueryHash
@@ -513,7 +540,7 @@ export async function allAnimeGql<T>(
   });
 
   if (!res.ok) {
-    throw new Error(`allanime request failed: ${res.status} ${res.statusText}`);
+    throw new AllAnimeHttpError(res.status, res.statusText);
   }
 
   const json = (await res.json()) as unknown;
