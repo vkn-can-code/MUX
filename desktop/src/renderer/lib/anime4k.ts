@@ -1,14 +1,24 @@
 /// <reference types="@webgpu/types" />
 /**
- * Anime4K sharpening on the GPU (WebGPU), drawn to a canvas over the video.
- * Uses the shader pipelines from anime4k-webgpu (MIT, Anime4K by bloc97) with
- * our own render loop, so it can be stopped and its GPU memory freed. The
- * library (~3.5 MB) loads only the first time sharpening is turned on.
+ * Anime4K upscaler on the GPU (WebGPU), drawn to a canvas over the video. All
+ * local: the shaders ship inside MUX and run on this computer's graphics card;
+ * nothing is sent anywhere. Uses the shader pipelines from anime4k-webgpu (MIT,
+ * Anime4K by bloc97) with our own render loop, so it can be stopped and its GPU
+ * memory freed. The library (~3.5 MB) loads only the first time it's turned on.
  *
- * light:  restore only (CNN, medium): cleans blur and line art, cheap.
- * strong: Anime4K preset A: restore and upscale to the window size.
+ * sharpen: restore only (CNN, medium) at the video's own resolution: cheap.
+ * upscale: Anime4K's preset for the source (A for 1080p, B for 720p, C for
+ *          480p and below), upscaled to the size it's shown at.
+ * max:     the stronger presets (A+A, B+B, C+A), for capable GPUs.
  */
-export type Anime4KMode = "off" | "light" | "strong";
+export type Anime4KMode = "off" | "sharpen" | "upscale" | "max";
+
+/** What the upscaler is doing, for the menu ("720p → 1440p"). */
+export interface Anime4KInfo {
+  sourceHeight: number;
+  outputHeight: number;
+  preset: string;
+}
 
 const BLIT_WGSL = `
 struct Out { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
@@ -57,7 +67,8 @@ export async function startAnime4K(
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement,
   mode: Exclude<Anime4KMode, "off">,
-  onLost: () => void
+  onLost: () => void,
+  onInfo?: (info: Anime4KInfo) => void
 ): Promise<() => void> {
   if (!isAnime4KSupported()) throw new Error("WebGPU is not available");
   if (video.videoWidth === 0) {
@@ -65,7 +76,7 @@ export async function startAnime4K(
       video.addEventListener("loadedmetadata", () => resolve(), { once: true })
     );
   }
-  const { CNNM, ModeA } = await import("anime4k-webgpu");
+  const { CNNM, ModeA, ModeAA, ModeB, ModeBB, ModeC, ModeCA } = await import("anime4k-webgpu");
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
   if (!adapter) throw new Error("No GPU adapter");
   const device = await adapter.requestDevice();
@@ -77,8 +88,9 @@ export async function startAnime4K(
   const width = video.videoWidth;
   const height = video.videoHeight;
   const target = outputSize(video, (canvas.parentElement ?? canvas).getBoundingClientRect());
-  canvas.width = mode === "strong" ? target.width : width;
-  canvas.height = mode === "strong" ? target.height : height;
+  const scaling = mode !== "sharpen";
+  canvas.width = scaling ? target.width : width;
+  canvas.height = scaling ? target.height : height;
 
   const context = canvas.getContext("webgpu");
   if (!context) throw new Error("No WebGPU canvas context");
@@ -93,15 +105,27 @@ export async function startAnime4K(
       GPUTextureUsage.COPY_DST |
       GPUTextureUsage.RENDER_ATTACHMENT,
   });
-  const pipeline =
-    mode === "strong"
-      ? new ModeA({
-          device,
-          inputTexture: input,
-          nativeDimensions: { width, height },
-          targetDimensions: { width: canvas.width, height: canvas.height },
-        })
-      : new CNNM({ device, inputTexture: input });
+  // Anime4K's guidance: A for blurry 1080p, B for 720p, C (with denoise) below that.
+  const tier = height >= 900 ? "A" : height >= 600 ? "B" : "C";
+  const presets = {
+    upscale: { A: ModeA, B: ModeB, C: ModeC },
+    max: { A: ModeAA, B: ModeBB, C: ModeCA },
+  } as const;
+  const presetName =
+    mode === "sharpen"
+      ? "Restore"
+      : mode === "max"
+        ? `Mode ${tier}+${tier === "C" ? "A" : tier}`
+        : `Mode ${tier}`;
+  const pipeline = scaling
+    ? new presets[mode][tier]({
+        device,
+        inputTexture: input,
+        nativeDimensions: { width, height },
+        targetDimensions: { width: canvas.width, height: canvas.height },
+      })
+    : new CNNM({ device, inputTexture: input });
+  onInfo?.({ sourceHeight: height, outputHeight: canvas.height, preset: presetName });
 
   const module = device.createShaderModule({ code: BLIT_WGSL });
   const blit = device.createRenderPipeline({

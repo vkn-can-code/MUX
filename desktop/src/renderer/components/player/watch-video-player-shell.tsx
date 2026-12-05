@@ -8,13 +8,12 @@ import {
   PictureInPicture2,
   RefreshCw,
   SkipForward,
-  Sparkles,
   Type,
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 
 import { usePlayerHotkeys } from "@/renderer/hooks/use-player-hotkeys";
-import { isAnime4KSupported } from "@/renderer/lib/anime4k";
+import { type Anime4KInfo, isAnime4KSupported } from "@/renderer/lib/anime4k";
 import { isMiniPlayerActive, setMiniPlayer, useMiniPlayer } from "@/renderer/lib/mini-player";
 import { usePlayerPreferences } from "@/renderer/lib/player-preferences";
 import {
@@ -37,6 +36,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Anime4KLayer } from "./anime4k-layer";
 import { useHotkeyBadge } from "./hotkey-badge";
+import { UpscalerButton } from "./upscaler-button";
 import { type PlayerSubtitleTrack, VideoJsReactPlayer } from "./videojs-react-player";
 import { WatchPartyButton, WatchPartyElsewhere, useWatchPartySync } from "./watch-party";
 
@@ -192,6 +192,7 @@ export function WatchVideoPlayerShell({
   const [isPartyOpen, setIsPartyOpen] = useState(false);
   /** Set when the GPU couldn't run sharpening this session. */
   const [sharpenError, setSharpenError] = useState(false);
+  const [upscaleInfo, setUpscaleInfo] = useState<Anime4KInfo | null>(null);
   // Space, F, M, arrows… work without clicking the player first.
   const hotkeyBadge = useHotkeyBadge();
   usePlayerHotkeys(videoRef, Boolean(playUrl), hotkeyBadge.show);
@@ -617,6 +618,7 @@ export function WatchVideoPlayerShell({
                 setSharpenError(true);
                 updatePrefs({ anime4k: "off" });
               }}
+              onInfo={setUpscaleInfo}
             />
             <WatchPartyElsewhere />
             {hotkeyBadge.badge}
@@ -952,48 +954,13 @@ export function WatchVideoPlayerShell({
             <WatchPartyButton open={isPartyOpen} onOpenChange={setIsPartyOpen} />
           ) : null}
           {playUrl && isAnime4KSupported() ? (
-            <Popover open={isSharpenOpen} onOpenChange={setIsSharpenOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className={cn(
-                    "h-8 w-8 shrink-0 border border-white/25 bg-white/[0.12] p-0 text-white shadow-sm hover:bg-white/[0.18] hover:text-white",
-                    prefs.anime4k !== "off" &&
-                      "border-[hsl(var(--volt))]/70 text-[hsl(var(--volt))]"
-                  )}
-                  title="Sharpening (Anime4K)"
-                  aria-label="Sharpening (Anime4K)"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                side="top"
-                align="end"
-                className="w-72 space-y-3 border-white/15 bg-black/90 text-white"
-              >
-                <SubtitleOptionRow
-                  label="Sharpening (Anime4K)"
-                  options={[
-                    { id: "off" as const, label: "Off" },
-                    { id: "light" as const, label: "Light" },
-                    { id: "strong" as const, label: "Strong" },
-                  ]}
-                  value={prefs.anime4k}
-                  onChange={(anime4k) => {
-                    setSharpenError(false);
-                    updatePrefs({ anime4k });
-                  }}
-                />
-                <p className="text-xs leading-relaxed text-white/60">
-                  {sharpenError
-                    ? "Sharpening couldn't start on this graphics card, so it's off."
-                    : "Cleans up blur and line art on the graphics card. Light is cheap; Strong also upscales to your screen and needs a capable GPU."}
-                </p>
-              </PopoverContent>
-            </Popover>
+            <UpscalerButton
+              open={isSharpenOpen}
+              onOpenChange={setIsSharpenOpen}
+              info={upscaleInfo}
+              error={sharpenError}
+              onModeChange={() => setSharpenError(false)}
+            />
           ) : null}
           {subtitleTracks && subtitleTracks.length > 0 ? (
             <Popover open={isSubtitleStyleOpen} onOpenChange={setIsSubtitleStyleOpen}>

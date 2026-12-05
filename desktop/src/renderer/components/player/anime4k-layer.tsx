@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { type Anime4KMode, startAnime4K } from "@/renderer/lib/anime4k";
+import { type Anime4KInfo, type Anime4KMode, startAnime4K } from "@/renderer/lib/anime4k";
 import { subtitleCueStyle, useSubtitlePreferences } from "@/renderer/lib/subtitle-preferences";
 
 /** Active subtitle lines of the showing text track (the canvas covers native cues). */
@@ -56,6 +56,7 @@ export function Anime4KLayer({
   mode,
   sourceKey,
   onUnavailable,
+  onInfo,
 }: {
   shellRef: React.RefObject<HTMLElement>;
   videoRef: React.RefObject<HTMLVideoElement>;
@@ -63,6 +64,8 @@ export function Anime4KLayer({
   /** Changes whenever the player swaps its video element (new stream). */
   sourceKey: string;
   onUnavailable: () => void;
+  /** What it's doing ("720p → 1440p"), or null when off or not running. */
+  onInfo?: (info: Anime4KInfo | null) => void;
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
@@ -71,6 +74,8 @@ export function Anime4KLayer({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const unavailableRef = useRef(onUnavailable);
   unavailableRef.current = onUnavailable;
+  const infoRef = useRef(onInfo);
+  infoRef.current = onInfo;
   const [subtitlePrefs] = useSubtitlePreferences();
 
   // Find the slot and video once the player has mounted them.
@@ -89,7 +94,7 @@ export function Anime4KLayer({
     return () => cancelAnimationFrame(frame);
   }, [shellRef, videoRef, sourceKey]);
 
-  // New resolution (quality switch) or, for Strong, a new window size: rebuild.
+  // New resolution (quality switch) or, when upscaling, a new window size: rebuild.
   useEffect(() => {
     if (!video || mode === "off") return;
     let timer = 0;
@@ -98,7 +103,7 @@ export function Anime4KLayer({
       timer = window.setTimeout(() => setRestart((n) => n + 1), 300);
     };
     video.addEventListener("resize", later);
-    if (mode === "strong") window.addEventListener("resize", later);
+    if (mode !== "sharpen") window.addEventListener("resize", later);
     return () => {
       window.clearTimeout(timer);
       video.removeEventListener("resize", later);
@@ -116,7 +121,7 @@ export function Anime4KLayer({
       setRunning(false);
       unavailableRef.current();
     };
-    startAnime4K(video, canvas, mode, fail)
+    startAnime4K(video, canvas, mode, fail, (info) => infoRef.current?.(info))
       .then((s) => {
         if (cancelled) s();
         else {
@@ -128,6 +133,7 @@ export function Anime4KLayer({
     return () => {
       cancelled = true;
       setRunning(false);
+      infoRef.current?.(null);
       stop?.();
     };
   }, [video, slot, mode, restart]);

@@ -19,8 +19,8 @@ export interface PlayerPreferences {
    * watched downloads). Below 100 so the ending song doesn't have to play out.
    */
   watchedPercent: number;
-  /** Anime4K sharpening on the GPU: off, light (restore) or strong (restore + upscale). */
-  anime4k: "off" | "light" | "strong";
+  /** Anime4K upscaler on the GPU (local, no internet): off, sharpen, upscale or max. */
+  anime4k: "off" | "sharpen" | "upscale" | "max";
 }
 
 const STORAGE_KEY = "oa:playerPreferences";
@@ -53,7 +53,13 @@ export function readPlayerPreferences(): PlayerPreferences {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PlayerPreferences>;
-      return { ...DEFAULTS, ...parsed };
+      const merged = { ...DEFAULTS, ...parsed };
+      // Names before the upscaler update: light -> sharpen, strong -> upscale.
+      const legacy = merged.anime4k as string;
+      if (legacy === "light") merged.anime4k = "sharpen";
+      else if (legacy === "strong") merged.anime4k = "upscale";
+      else if (!["off", "sharpen", "upscale", "max"].includes(legacy)) merged.anime4k = "off";
+      return merged;
     }
     const legacy = window.localStorage.getItem(LEGACY_AUTONEXT_KEY);
     return legacy == null ? DEFAULTS : { ...DEFAULTS, autoplayNext: legacy !== "0" };

@@ -2,10 +2,13 @@ import { ArrowLeft, Loader2, SkipForward } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
+import { Anime4KLayer } from "@/renderer/components/player/anime4k-layer";
 import { useHotkeyBadge } from "@/renderer/components/player/hotkey-badge";
+import { UpscalerButton } from "@/renderer/components/player/upscaler-button";
 import { VideoJsReactPlayer } from "@/renderer/components/player/videojs-react-player";
 import { Button } from "@/renderer/components/ui/button";
 import { usePlayerHotkeys } from "@/renderer/hooks/use-player-hotkeys";
+import { type Anime4KInfo, isAnime4KSupported } from "@/renderer/lib/anime4k";
 import { linkOlderDownload } from "@/renderer/lib/link-older-download";
 import { readOfflineProgress, saveOfflineProgress } from "@/renderer/lib/offline-progress";
 import { usePlayerPreferences, watchedRatio } from "@/renderer/lib/player-preferences";
@@ -71,8 +74,12 @@ export function PlayerPage() {
   const downloadId = params.get("download") ?? "";
   const [downloads, setDownloads] = useState<DownloadItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [prefs] = usePlayerPreferences();
+  const [prefs, updatePrefs] = usePlayerPreferences();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [upscalerOpen, setUpscalerOpen] = useState(false);
+  const [upscaleInfo, setUpscaleInfo] = useState<Anime4KInfo | null>(null);
+  const [upscaleError, setUpscaleError] = useState(false);
   const markedRef = useRef(false);
   const hotkeyBadge = useHotkeyBadge();
   usePlayerHotkeys(videoRef, true, hotkeyBadge.show);
@@ -219,6 +226,15 @@ export function PlayerPage() {
           </p>
           <p className="text-xs text-white/50">Offline · from your downloads</p>
         </div>
+        {item && !error && isAnime4KSupported() ? (
+          <UpscalerButton
+            open={upscalerOpen}
+            onOpenChange={setUpscalerOpen}
+            info={upscaleInfo}
+            error={upscaleError}
+            onModeChange={() => setUpscaleError(false)}
+          />
+        ) : null}
         {next ? (
           <Button
             variant="ghost"
@@ -231,7 +247,7 @@ export function PlayerPage() {
           </Button>
         ) : null}
       </div>
-      <div className="relative min-h-0 flex-1">
+      <div ref={stageRef} className="relative min-h-0 flex-1">
         {downloads === null ? (
           <div className="flex h-full items-center justify-center text-white/60">
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -262,6 +278,19 @@ export function PlayerPage() {
             }
           />
         )}
+        {item && !error ? (
+          <Anime4KLayer
+            shellRef={stageRef}
+            videoRef={videoRef}
+            mode={prefs.anime4k}
+            sourceKey={item.id}
+            onUnavailable={() => {
+              setUpscaleError(true);
+              updatePrefs({ anime4k: "off" });
+            }}
+            onInfo={setUpscaleInfo}
+          />
+        ) : null}
         {hotkeyBadge.badge}
       </div>
     </div>
