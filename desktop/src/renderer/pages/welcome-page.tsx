@@ -10,6 +10,7 @@ import { TopTenList } from "@/renderer/components/home/top-ten-list";
 import { HorizontalCarousel } from "@/renderer/components/horizontal-carousel";
 import { PinnedIssuesBanner } from "@/renderer/components/pinned-issues-banner";
 import { Skeleton } from "@/renderer/components/ui/skeleton";
+import { aheadOnAniList, useAniListProgress } from "@/renderer/hooks/use-anilist-progress";
 import { usePinnedGithubIssues } from "@/renderer/hooks/use-pinned-github-issues";
 import { useResumeHistoryEntry } from "@/renderer/hooks/use-resume-history-entry";
 import { useWelcomeRecentlyUploaded } from "@/renderer/hooks/use-welcome-recent-uploads";
@@ -113,10 +114,13 @@ function episodeTitle(entry: HistoryEntry): string {
  */
 function ContinueCard({
   entry,
+  aheadEpisode = null,
   onResume,
   onRemove,
 }: {
   entry: HistoryEntry;
+  /** Next episode per AniList, when another device got further than this one. */
+  aheadEpisode?: number | null;
   onResume: () => void;
   onRemove: () => void;
 }) {
@@ -126,15 +130,21 @@ function ContinueCard({
     0,
     Math.round((entry.totalDurationMs - entry.currentDurationMs) / 60000)
   );
-  const finished = ratio >= watchedRatio();
+  const finishedHere = ratio >= watchedRatio();
+  const finished = aheadEpisode != null || finishedHere;
+  // Only credit AniList when it knows more than this computer does.
+  const fromElsewhere =
+    aheadEpisode != null && (aheadEpisode - 1 > entry.episode.index || !finishedHere);
   const status =
-    entry.totalDurationMs <= 0
-      ? "Not started"
-      : finished
-        ? `Up next: Episode ${entry.episode.index + 1}`
-        : minutesLeft <= 1
-          ? "Almost done"
-          : `${minutesLeft} min left`;
+    aheadEpisode != null
+      ? `Up next: Episode ${aheadEpisode}${fromElsewhere ? " (from AniList)" : ""}`
+      : entry.totalDurationMs <= 0
+        ? "Not started"
+        : finished
+          ? `Up next: Episode ${entry.episode.index + 1}`
+          : minutesLeft <= 1
+            ? "Almost done"
+            : `${minutesLeft} min left`;
   const title = episodeTitle(entry);
 
   return (
@@ -169,7 +179,9 @@ function ContinueCard({
         <span className="absolute inset-x-0 bottom-0 flex flex-col gap-1 p-3.5 pb-4 text-white">
           <span className="line-clamp-1 text-[15px] font-semibold leading-tight">{title}</span>
           <span className="flex items-center gap-2 text-xs text-white/75">
-            <span className="tabular-nums">Episode {entry.episode.index}</span>
+            <span className="tabular-nums">
+              Episode {aheadEpisode != null ? aheadEpisode - 1 : entry.episode.index}
+            </span>
             <span aria-hidden className="h-0.5 w-0.5 rounded-full bg-white/50" />
             <span className={cn(finished && "font-medium text-white")}>{status}</span>
           </span>
@@ -178,7 +190,9 @@ function ContinueCard({
         <span className="absolute inset-x-0 bottom-0 h-1.5 bg-white/15">
           <span
             className="block h-full rounded-r-full bg-white"
-            style={{ width: `${Math.max(ratio > 0 ? 2 : 0, ratio * 100)}%` }}
+            style={{
+              width: `${aheadEpisode != null ? 100 : Math.max(ratio > 0 ? 2 : 0, ratio * 100)}%`,
+            }}
           />
         </span>
       </button>
@@ -401,6 +415,7 @@ function useTopThisSeason(limit = 10) {
 export function WelcomePage() {
   const navigate = useNavigate();
   const { resumeHistoryEntry, disabledProviderDialog } = useResumeHistoryEntry();
+  const aniListProgress = useAniListProgress();
   const { recentUploads, recentUploadsLoading } = useWelcomeRecentlyUploaded(RECENT_PAGE_SIZE);
   const { recentlyWatched, recentlyWatchedLoading, removeShow } = useWelcomeRecentlyWatched();
   const { issues: pinnedIssues } = usePinnedGithubIssues();
@@ -522,14 +537,31 @@ export function WelcomePage() {
                 <RowSkeleton className="aspect-video w-80" count={4} />
               ) : (
                 <HorizontalCarousel pageSize={3}>
-                  {recentlyWatched.map((entry) => (
-                    <ContinueCard
-                      key={entry.id}
-                      entry={entry}
-                      onResume={() => resumeHistoryEntry(entry)}
-                      onRemove={() => void removeShow(entry)}
-                    />
-                  ))}
+                  {recentlyWatched.map((entry) => {
+                    const ahead = aheadOnAniList(
+                      entry.episode.index,
+                      aniListProgress.get(Number(entry.episode.id))
+                    );
+                    return (
+                      <ContinueCard
+                        key={entry.id}
+                        entry={entry}
+                        aheadEpisode={ahead}
+                        onResume={() =>
+                          resumeHistoryEntry(
+                            ahead != null
+                              ? {
+                                  ...entry,
+                                  episode: { ...entry.episode, index: ahead },
+                                  currentDurationMs: 0,
+                                }
+                              : entry
+                          )
+                        }
+                        onRemove={() => void removeShow(entry)}
+                      />
+                    );
+                  })}
                 </HorizontalCarousel>
               )}
             </section>
@@ -650,7 +682,11 @@ export function WelcomePage() {
         >
           {airingToday == null || airingToday.length > 0 ? (
             <section aria-label="On air today" className="oa-rail-panel">
-              <RailHeader title="On air today" live action={{ label: "Schedule", to: "/schedule" }} />
+              <RailHeader
+                title="On air today"
+                live
+                action={{ label: "Schedule", to: "/schedule" }}
+              />
               <OnAirTimeline
                 items={airingToday}
                 openingId={openingAiringId}
