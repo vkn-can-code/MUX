@@ -45,6 +45,8 @@ interface VideoJsReactPlayerProps {
   activeSubtitleLabel?: string | null;
   /** Shift subtitles by this many seconds (positive = later). */
   subtitleOffsetSec?: number;
+  /** The player's captions button or C key turned subtitles off (false) or on (true). */
+  onSubtitleToggle?: (on: boolean) => void;
   onLoadedMetadata?: React.ReactEventHandler<HTMLVideoElement>;
   onPause?: React.ReactEventHandler<HTMLVideoElement>;
   onEnded?: React.ReactEventHandler<HTMLVideoElement>;
@@ -77,10 +79,14 @@ function applyActiveSubtitle(
 ): void {
   const wanted = activeLabel?.trim() ? activeLabel.trim().toLowerCase() : null;
   const textTracks = video.textTracks;
+  // Only the first track with that label: two tracks sharing a label (for
+  // example one from the stream and one we attached) would show every line twice.
+  let shown = false;
   for (let i = 0; i < textTracks.length; i++) {
     const textTrack = textTracks[i];
-    if (!textTrack || textTrack.kind !== "subtitles") continue;
-    const isActive = wanted != null && textTrack.label.toLowerCase() === wanted;
+    if (!textTrack || (textTrack.kind !== "subtitles" && textTrack.kind !== "captions")) continue;
+    const isActive = !shown && wanted != null && textTrack.label.toLowerCase() === wanted;
+    if (isActive) shown = true;
     const nextMode: TextTrackMode = isActive ? "showing" : "disabled";
     if (textTrack.mode !== nextMode) {
       textTrack.mode = nextMode;
@@ -233,6 +239,7 @@ export function VideoJsReactPlayer({
   subtitleTracks,
   activeSubtitleLabel = null,
   subtitleOffsetSec = 0,
+  onSubtitleToggle,
   onLoadedMetadata,
   onPause,
   onEnded,
@@ -247,6 +254,8 @@ export function VideoJsReactPlayer({
   const onPlayingRef = useRef(onPlaying);
   const onErrorRef = useRef(onError);
 
+  const onSubtitleToggleRef = useRef(onSubtitleToggle);
+  onSubtitleToggleRef.current = onSubtitleToggle;
   subtitleTracksRef.current = subtitleTracks;
   activeSubtitleLabelRef.current = activeSubtitleLabel;
   onLoadedMetadataRef.current = onLoadedMetadata;
@@ -295,20 +304,35 @@ export function VideoJsReactPlayer({
     applyActiveSubtitle(video, activeSubtitleLabel);
   }, [activeSubtitleLabel, videoRef, src]);
 
-  // Re-assert single-track mode if the skin's captions control enables several at once.
+  // The skin's captions button (and the C key) switch every subtitle track at
+  // once. Read that as the user's on/off choice, keep a single track showing,
+  // and tell the parent so its selection follows.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
-    let applying = false;
     const onChange = () => {
-      if (applying) return;
-      applying = true;
-      try {
-        applyActiveSubtitle(video, activeSubtitleLabelRef.current);
-      } finally {
-        applying = false;
+      const wanted = activeSubtitleLabelRef.current;
+      let showing = 0;
+      for (let i = 0; i < video.textTracks.length; i++) {
+        const t = video.textTracks[i];
+        if ((t.kind === "subtitles" || t.kind === "captions") && t.mode === "showing") showing++;
       }
+      const expected = wanted ? 1 : 0;
+      if (showing === expected) return;
+      if (showing === 0 && wanted) {
+        // Turned off: tell the parent; it clears the selection.
+        if (onSubtitleToggleRef.current) onSubtitleToggleRef.current(false);
+        else applyActiveSubtitle(video, wanted);
+        return;
+      }
+      if (!wanted) {
+        // Turned on while off: hide them again until the parent picks a track.
+        applyActiveSubtitle(video, null);
+        onSubtitleToggleRef.current?.(true);
+        return;
+      }
+      applyActiveSubtitle(video, wanted);
     };
 
     video.textTracks.addEventListener("change", onChange);

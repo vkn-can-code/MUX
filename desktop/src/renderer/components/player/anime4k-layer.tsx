@@ -138,6 +138,14 @@ export function Anime4KLayer({
     };
   }, [video, slot, mode, restart]);
 
+  // The upscaler draws subtitles itself: hide the browser's copy under it, or
+  // it can show through as a second line.
+  useEffect(() => {
+    if (!video || !running) return;
+    video.classList.add("oa-a4k-on");
+    return () => video.classList.remove("oa-a4k-on");
+  }, [video, running]);
+
   const lines = useActiveCueLines(video, running);
   if (!slot || mode === "off") return null;
   const cue = subtitleCueStyle(subtitlePrefs);

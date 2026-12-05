@@ -10,7 +10,7 @@ import {
   SkipForward,
   Type,
 } from "lucide-react";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import { usePlayerHotkeys } from "@/renderer/hooks/use-player-hotkeys";
 import { type Anime4KInfo, isAnime4KSupported } from "@/renderer/lib/anime4k";
@@ -185,6 +185,30 @@ export function WatchVideoPlayerShell({
   const [isSubtitleSelectOpen, setIsSubtitleSelectOpen] = useState(false);
   const [isQualitySelectOpen, setIsQualitySelectOpen] = useState(false);
   const [activeSubtitleLabel, setActiveSubtitleLabel] = useState<string | null>(null);
+  /** The user picked subtitles (or turned them off) for this stream: no auto default. */
+  const subtitleChosenRef = useRef(false);
+  /** Last track shown, for turning subtitles back on with the captions button. */
+  const lastSubtitleLabelRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (activeSubtitleLabel) lastSubtitleLabelRef.current = activeSubtitleLabel;
+  }, [activeSubtitleLabel]);
+  const onSubtitleToggle = useCallback(
+    (on: boolean) => {
+      subtitleChosenRef.current = true;
+      if (!on) {
+        setActiveSubtitleLabel(null);
+        return;
+      }
+      const labels = subtitleTracks?.map((t) => t.label) ?? [];
+      const last = lastSubtitleLabelRef.current;
+      setActiveSubtitleLabel(
+        last && labels.includes(last)
+          ? last
+          : (subtitleTracks?.find((t) => t.default)?.label ?? labels[0] ?? null)
+      );
+    },
+    [subtitleTracks]
+  );
   const [activeSkipSegment, setActiveSkipSegment] = useState<SkipTimeSegment | null>(null);
   const [isSourceSelectOpen, setIsSourceSelectOpen] = useState(false);
   const [isSubtitleStyleOpen, setIsSubtitleStyleOpen] = useState(false);
@@ -383,6 +407,7 @@ export function WatchVideoPlayerShell({
     // Keep subtitles off until the user picks one (or playback starts and we
     // optionally enable the default). Auto-enabling at attach time races the
     // subtitle CDN warm against the first video segments.
+    subtitleChosenRef.current = false;
     if (!subtitleTracks?.length) {
       setActiveSubtitleLabel(null);
       return;
@@ -398,6 +423,8 @@ export function WatchVideoPlayerShell({
     if (!video) return;
 
     const onPlaying = () => {
+      // Only until the user has chosen: turning subtitles off must stick.
+      if (subtitleChosenRef.current) return;
       setActiveSubtitleLabel((current) => {
         if (current != null) return current;
         return (
@@ -601,6 +628,7 @@ export function WatchVideoPlayerShell({
               src={playUrl}
               subtitleTracks={subtitleTracks}
               activeSubtitleLabel={activeSubtitleLabel}
+              onSubtitleToggle={onSubtitleToggle}
               subtitleOffsetSec={subtitleOffset}
               className="absolute inset-0 h-full w-full object-contain bg-black"
               onLoadedMetadata={onLoadedMetadata}
@@ -926,6 +954,7 @@ export function WatchVideoPlayerShell({
             <Select
               value={activeSubtitleLabel ?? SUBTITLES_OFF_VALUE}
               onValueChange={(value) => {
+                subtitleChosenRef.current = true;
                 setActiveSubtitleLabel(value === SUBTITLES_OFF_VALUE ? null : value);
               }}
               onOpenChange={setIsSubtitleSelectOpen}

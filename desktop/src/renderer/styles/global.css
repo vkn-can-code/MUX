@@ -1237,6 +1237,13 @@ html.oa-mini .vjs-volume-panel {
   pointer-events: none;
 }
 
+/* The upscaler draws the subtitles itself; hide the browser's copy below it. */
+video.oa-a4k-on::cue {
+  color: transparent;
+  background: transparent;
+  text-shadow: none;
+}
+
 /* Wrong PIN: a short horizontal shake. */
 @keyframes oa-pin-shake {
   0%,
