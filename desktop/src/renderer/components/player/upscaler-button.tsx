@@ -119,7 +119,9 @@ export function UpscalerOptions({
 
       {info ? (
         <p className="font-mono text-sm tabular-nums">
-          {info.sourceHeight}p → {info.outputHeight}p
+          {info.outputHeight > info.sourceHeight
+            ? `${info.sourceHeight}p → ${info.outputHeight}p`
+            : `${info.sourceHeight}p`}
           <span className="ml-2 font-sans text-xs text-white/50">{info.preset}</span>
         </p>
       ) : null}

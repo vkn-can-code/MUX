@@ -99,7 +99,10 @@ export async function startAnime4K(
   const width = video.videoWidth;
   const height = video.videoHeight;
   const target = outputSize(video, (canvas.parentElement ?? canvas).getBoundingClientRect());
-  const scaling = mode !== "sharpen";
+  // Upscaling only helps when the video is shown larger than it is; in a
+  // smaller player, restore at the video's own size and let it scale down.
+  const roomToGrow = target.height > height * 1.05;
+  const scaling = mode !== "sharpen" && roomToGrow;
   canvas.width = scaling ? target.width : width;
   canvas.height = scaling ? target.height : height;
 
@@ -123,11 +126,13 @@ export async function startAnime4K(
     max: { A: ModeAA, B: ModeBB, C: ModeCA },
   } as const;
   const presetName =
-    mode === "sharpen"
-      ? "Restore"
-      : mode === "max"
-        ? `Mode ${tier}+${tier === "C" ? "A" : tier}`
-        : `Mode ${tier}`;
+    mode !== "sharpen" && !roomToGrow
+      ? "Restore only: the player is smaller than the video"
+      : mode === "sharpen"
+        ? "Restore"
+        : mode === "max"
+          ? `Mode ${tier}+${tier === "C" ? "A" : tier}`
+          : `Mode ${tier}`;
   const pipeline = scaling
     ? new presets[mode][tier]({
         device,
