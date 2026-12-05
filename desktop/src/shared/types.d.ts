@@ -421,6 +421,10 @@ interface WindowControlsContext {
   close: () => Promise<void>;
   toggleMaximize: () => Promise<boolean>;
   isMaximized: () => Promise<boolean>;
+  /** Shrinks the window to the always-on-top mini player, or restores it. */
+  setMiniPlayer: (on: boolean) => Promise<boolean>;
+  isMiniPlayer: () => Promise<boolean>;
+  onMiniPlayerChange: (callback: (on: boolean) => void) => () => void;
 }
 
 export interface UrlOpenerContext {

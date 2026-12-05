@@ -1199,6 +1199,37 @@ h2,
   }
 }
 
+/*
+ * Mini player (html.oa-mini): the window is a small always-on-top video. The
+ * player covers everything, the app titlebar (and its drag area) goes away, and
+ * the mini bar at the top moves the window. Controls that don't fit are hidden.
+ */
+html.oa-mini,
+html.oa-mini body {
+  overflow: hidden;
+}
+html.oa-mini .oa-hide-in-mini {
+  display: none;
+}
+html.oa-mini [data-player-shell] {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+}
+.oa-mini-bar {
+  -webkit-app-region: drag;
+}
+.oa-mini-bar button {
+  -webkit-app-region: no-drag;
+}
+html.oa-mini .vjs-playback-rate,
+html.oa-mini .vjs-picture-in-picture-control,
+html.oa-mini .vjs-fullscreen-control,
+html.oa-mini .vjs-remaining-time,
+html.oa-mini .vjs-volume-panel {
+  display: none !important;
+}
+
 /* Soft fade at the top and bottom edges of a scrolling list. */
 .oa-fade-y {
   mask-image: linear-gradient(

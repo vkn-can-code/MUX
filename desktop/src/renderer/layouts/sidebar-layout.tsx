@@ -75,7 +75,7 @@ export default function SidebarLayout() {
         writeSidebarOpen(open);
       }}
     >
-      <Titlebar className="border-border border-b" />
+      <Titlebar className="oa-hide-in-mini border-border border-b" />
       {showOfflineShell ? null : <AppSidebar />}
       {offlineMode ? null : <UpdatePrompt />}
       {!online && !offlineMode && !offlineNoticeDismissed ? (

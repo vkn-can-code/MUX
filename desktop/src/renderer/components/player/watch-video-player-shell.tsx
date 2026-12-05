@@ -4,6 +4,8 @@ import {
   Download,
   FastForward,
   Loader2,
+  Maximize2,
+  PictureInPicture2,
   RefreshCw,
   SkipForward,
   Type,
@@ -11,6 +13,7 @@ import {
 import React, { useEffect, useRef, useState } from "react";
 
 import { usePlayerHotkeys } from "@/renderer/hooks/use-player-hotkeys";
+import { isMiniPlayerActive, setMiniPlayer, useMiniPlayer } from "@/renderer/lib/mini-player";
 import { usePlayerPreferences } from "@/renderer/lib/player-preferences";
 import {
   SUBTITLE_OFFSET_LIMIT_SEC,
@@ -475,6 +478,41 @@ export function WatchVideoPlayerShell({
     };
   }, [playUrl, streamRevision, videoRef]);
 
+  const mini = useMiniPlayer();
+
+  // I toggles the mini player, Esc leaves it.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          target.closest('[role="listbox"],[role="menu"],[role="dialog"]'))
+      )
+        return;
+      if (event.key === "i" || event.key === "I") {
+        event.preventDefault();
+        setMiniPlayer(!isMiniPlayerActive());
+      } else if (event.key === "Escape" && isMiniPlayerActive()) {
+        event.preventDefault();
+        setMiniPlayer(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Leaving the player (Back, or any navigation) restores the full window.
+  useEffect(
+    () => () => {
+      if (isMiniPlayerActive()) setMiniPlayer(false);
+    },
+    []
+  );
+
   const isPlayerUiActive =
     !playUrl ||
     Boolean(playbackError) ||
@@ -488,6 +526,7 @@ export function WatchVideoPlayerShell({
   return (
     <div
       ref={shellRef}
+      data-player-shell
       className="relative flex flex-1 flex-col min-h-0 h-full w-full bg-black overflow-visible"
     >
       <div className="absolute inset-0 z-0 flex items-center justify-center min-h-0">
@@ -682,10 +721,39 @@ export function WatchVideoPlayerShell({
         )}
       </div>
 
+      {mini ? (
+        // Mini player bar: drag it to move the window; the button restores it.
+        <div
+          className={cn(
+            "oa-mini-bar absolute inset-x-0 top-0 z-20 flex items-center gap-2 bg-gradient-to-b from-black/80 to-transparent py-1.5 pl-3 pr-1.5 text-white transition-opacity duration-200",
+            isPlayerUiActive ? "opacity-100" : "opacity-0"
+          )}
+        >
+          <span className="min-w-0 flex-1 truncate text-xs font-medium text-white/90">
+            {displayName}
+            {currentEpisode ? (
+              <span className="font-normal text-white/60"> · Episode {currentEpisode}</span>
+            ) : null}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => setMiniPlayer(false)}
+            aria-label="Back to full size"
+            title="Back to full size (I)"
+            className="h-7 w-7 shrink-0 text-white hover:bg-white/15 hover:text-white"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ) : null}
+
       <div
         className={cn(
           "absolute inset-x-0 top-0 z-20 flex items-center gap-3 px-4 py-3 bg-gradient-to-b from-black/80 via-black/45 to-transparent text-white transition-opacity duration-200",
-          isPlayerUiActive ? "opacity-100" : "opacity-0 pointer-events-none"
+          isPlayerUiActive ? "opacity-100" : "opacity-0 pointer-events-none",
+          mini && "hidden"
         )}
         onMouseEnter={() => {
           setIsTopChromeHovered(true);
@@ -721,6 +789,19 @@ export function WatchVideoPlayerShell({
         ) : null}
 
         <div className="flex items-center gap-2 shrink-0">
+          {playUrl ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setMiniPlayer(true)}
+              aria-label="Mini player"
+              title="Mini player (I)"
+              className="h-8 w-8 shrink-0 border border-white/25 bg-white/[0.12] p-0 text-white shadow-sm hover:bg-white/[0.18] hover:text-white"
+            >
+              <PictureInPicture2 className="h-3.5 w-3.5" />
+            </Button>
+          ) : null}
           {sources && sources.length > 1 && onSourceSelect ? (
             <Select
               value={activeSourceId ?? undefined}

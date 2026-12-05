@@ -65,6 +65,8 @@ export function usePlayerHotkeys(
           break;
         case "f":
         case "F":
+          // Not from the mini player: leave it first (I or Esc).
+          if (document.documentElement.classList.contains("oa-mini")) break;
           if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
           else void (playerRoot ?? video).requestFullscreen().catch(() => undefined);
           break;

@@ -12,6 +12,7 @@ import { APP_PROTOCOL, completeAniListOAuthFromDeepLink } from "@/main/ipc/anili
 import { registerListeners } from "@/main/ipc/listeners";
 import { showKeychainNoticeIfNeeded } from "@/main/keychain-notice";
 import { initLogger } from "@/main/logger";
+import { rememberMiniBoundsOnClose } from "@/main/mini-player";
 import { startBackgroundJobs } from "@/main/offline-mode";
 import { isAppShuttingDown, shutdownBackgroundResources } from "@/main/shutdown";
 import { startStreamProxy } from "@/main/stream-proxy";
@@ -107,6 +108,7 @@ const createWindow = () => {
     mainWindow.webContents.openDevTools();
   }
 
+  rememberMiniBoundsOnClose(mainWindow);
   mainWindow.on("closed", () => {
     shutdownBackgroundResources();
     app.quit();
