@@ -7,8 +7,8 @@ import {
   Maximize2,
   PictureInPicture2,
   RefreshCw,
+  Settings2,
   SkipForward,
-  Type,
 } from "lucide-react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
@@ -36,7 +36,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Anime4KLayer } from "./anime4k-layer";
 import { useHotkeyBadge } from "./hotkey-badge";
-import { UpscalerButton } from "./upscaler-button";
+import { UpscalerOptions } from "./upscaler-button";
 import { type PlayerSubtitleTrack, VideoJsReactPlayer } from "./videojs-react-player";
 import { WatchPartyButton, WatchPartyElsewhere, useWatchPartySync } from "./watch-party";
 
@@ -182,8 +182,6 @@ export function WatchVideoPlayerShell({
   const hideControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [arePlayerControlsVisible, setArePlayerControlsVisible] = useState(true);
   const [isTopChromeHovered, setIsTopChromeHovered] = useState(false);
-  const [isSubtitleSelectOpen, setIsSubtitleSelectOpen] = useState(false);
-  const [isQualitySelectOpen, setIsQualitySelectOpen] = useState(false);
   const [activeSubtitleLabel, setActiveSubtitleLabel] = useState<string | null>(null);
   /** The user picked subtitles (or turned them off) for this stream: no auto default. */
   const subtitleChosenRef = useRef(false);
@@ -210,9 +208,14 @@ export function WatchVideoPlayerShell({
     [subtitleTracks]
   );
   const [activeSkipSegment, setActiveSkipSegment] = useState<SkipTimeSegment | null>(null);
-  const [isSourceSelectOpen, setIsSourceSelectOpen] = useState(false);
-  const [isSubtitleStyleOpen, setIsSubtitleStyleOpen] = useState(false);
-  const [isSharpenOpen, setIsSharpenOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("playback");
+  // A tab can disappear (no subtitles, no WebGPU): fall back to Playback.
+  const settingsTabShown: SettingsTab =
+    (settingsTab === "subtitles" && !subtitleTracks?.length) ||
+    (settingsTab === "upscaler" && !isAnime4KSupported())
+      ? "playback"
+      : settingsTab;
   const [isPartyOpen, setIsPartyOpen] = useState(false);
   /** Set when the GPU couldn't run sharpening this session. */
   const [sharpenError, setSharpenError] = useState(false);
@@ -559,12 +562,8 @@ export function WatchVideoPlayerShell({
     Boolean(playbackError) ||
     arePlayerControlsVisible ||
     isTopChromeHovered ||
-    isSubtitleSelectOpen ||
-    isSubtitleStyleOpen ||
-    isSharpenOpen ||
-    isPartyOpen ||
-    isQualitySelectOpen ||
-    isSourceSelectOpen;
+    isSettingsOpen ||
+    isPartyOpen;
 
   return (
     <div
@@ -845,6 +844,20 @@ export function WatchVideoPlayerShell({
         ) : null}
 
         <div className="flex items-center gap-2 shrink-0">
+          {nextEpisode != null && onPlayNextEpisode ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onPlayNextEpisode}
+              disabled={loadingEpisode}
+              title={`Play episode ${nextEpisode}`}
+              className="h-8 border border-white/25 bg-white/[0.12] px-3 text-white shadow-sm backdrop-blur-xl hover:bg-white/[0.18] hover:text-white shrink-0 text-xs gap-1.5"
+            >
+              <SkipForward className="h-3.5 w-3.5" />
+              <span>Next</span>
+            </Button>
+          ) : null}
           {playUrl ? (
             <Button
               type="button"
@@ -858,272 +871,338 @@ export function WatchVideoPlayerShell({
               <PictureInPicture2 className="h-3.5 w-3.5" />
             </Button>
           ) : null}
-          {sources && sources.length > 1 && onSourceSelect ? (
-            <Select
-              value={activeSourceId ?? undefined}
-              onValueChange={onSourceSelect}
-              onOpenChange={setIsSourceSelectOpen}
-              disabled={loadingEpisode || sourceSwitching}
-            >
-              <SelectTrigger
-                className={cn(watchSelectTriggerClass, "w-[140px]")}
-                title="Stream source"
-              >
-                {sourceSwitching ? (
-                  <span className="flex items-center gap-2">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Switching...
-                  </span>
-                ) : (
-                  <SelectValue placeholder="Source" />
-                )}
-              </SelectTrigger>
-              <SelectContent className={watchSelectContentClass}>
-                {sources.map((source) => (
-                  <SelectItem key={source.id} value={source.id} className={watchSelectItemClass}>
-                    {source.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={toggleAutoSkip}
-            aria-pressed={autoSkipOn}
-            title="Skip intros and outros automatically. Saved for all shows."
-            className={cn(
-              "h-8 border border-white/25 px-3 text-xs shadow-sm backdrop-blur-xl transition-colors hover:bg-white/[0.18] hover:text-white shrink-0",
-              autoSkipOn ? "bg-white/[0.22] text-white" : "bg-white/[0.06] text-white/60"
-            )}
-          >
-            Auto-skip {autoSkipOn ? "on" : "off"}
-          </Button>
-          {nextEpisode != null && onPlayNextEpisode ? (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={toggleAutoNext}
-                aria-pressed={autoNextEnabled}
-                title="Play the next episode automatically when this one ends"
-                className={cn(
-                  "h-8 border border-white/25 px-3 text-xs shadow-sm backdrop-blur-xl transition-colors hover:bg-white/[0.18] hover:text-white shrink-0",
-                  autoNextEnabled ? "bg-white/[0.22] text-white" : "bg-white/[0.06] text-white/60"
-                )}
-              >
-                Autoplay {autoNextEnabled ? "on" : "off"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={onPlayNextEpisode}
-                disabled={loadingEpisode}
-                title={`Play episode ${nextEpisode}`}
-                className="h-8 border border-white/25 bg-white/[0.12] px-3 text-white shadow-sm backdrop-blur-xl hover:bg-white/[0.18] hover:text-white shrink-0 text-xs gap-1.5"
-              >
-                <SkipForward className="h-3.5 w-3.5" />
-                <span>Next</span>
-              </Button>
-            </>
-          ) : null}
-          {streamQualities && streamQualities.length > 1 && onQualitySelect ? (
-            <Select
-              value={selectedQuality ?? streamQualities[0]?.id}
-              onValueChange={onQualitySelect}
-              onOpenChange={setIsQualitySelectOpen}
-              disabled={loadingEpisode || !playUrl}
-            >
-              <SelectTrigger className={watchSelectTriggerClass}>
-                <SelectValue placeholder="Quality" />
-              </SelectTrigger>
-              <SelectContent className={watchSelectContentClass}>
-                {streamQualities.map((quality) => (
-                  <SelectItem key={quality.id} value={quality.id} className={watchSelectItemClass}>
-                    {quality.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
-          {subtitleTracks && subtitleTracks.length > 0 ? (
-            <Select
-              value={activeSubtitleLabel ?? SUBTITLES_OFF_VALUE}
-              onValueChange={(value) => {
-                subtitleChosenRef.current = true;
-                setActiveSubtitleLabel(value === SUBTITLES_OFF_VALUE ? null : value);
-              }}
-              onOpenChange={setIsSubtitleSelectOpen}
-              disabled={loadingEpisode || !playUrl}
-            >
-              <SelectTrigger className={watchSelectTriggerClass}>
-                <SelectValue placeholder="Subtitles" />
-              </SelectTrigger>
-              <SelectContent className={watchSelectContentClass}>
-                <SelectItem value={SUBTITLES_OFF_VALUE} className={watchSelectItemClass}>
-                  Subtitles off
-                </SelectItem>
-                {subtitleTracks.map((track) => (
-                  <SelectItem
-                    key={`${track.srclang}:${track.label}`}
-                    value={track.label}
-                    className={watchSelectItemClass}
-                  >
-                    {track.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
           {playUrl && partyEpisode ? (
             <WatchPartyButton open={isPartyOpen} onOpenChange={setIsPartyOpen} />
-          ) : null}
-          {playUrl && isAnime4KSupported() ? (
-            <UpscalerButton
-              open={isSharpenOpen}
-              onOpenChange={setIsSharpenOpen}
-              info={upscaleInfo}
-              error={sharpenError}
-              onModeChange={() => setSharpenError(false)}
-            />
-          ) : null}
-          {subtitleTracks && subtitleTracks.length > 0 ? (
-            <Popover open={isSubtitleStyleOpen} onOpenChange={setIsSubtitleStyleOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={loadingEpisode || !playUrl}
-                  className="h-8 w-8 shrink-0 border border-white/25 bg-white/[0.12] p-0 text-white shadow-sm hover:bg-white/[0.18] hover:text-white"
-                  title="Subtitle style and timing"
-                  aria-label="Subtitle style and timing"
-                >
-                  <Type className="h-3.5 w-3.5" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                side="top"
-                align="end"
-                className="w-72 space-y-4 border-white/15 bg-black/90 text-white"
-              >
-                <SubtitleOptionRow
-                  label="Size"
-                  options={SUBTITLE_SIZES}
-                  value={subtitlePrefs.size}
-                  onChange={(size) => updateSubtitlePrefs({ size })}
-                />
-                <div className="space-y-1.5">
-                  <p className="text-xs text-white/60">Colour</p>
-                  <div className="flex gap-2">
-                    {SUBTITLE_COLORS.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        title={c.label}
-                        aria-label={c.label}
-                        aria-pressed={subtitlePrefs.color === c.id}
-                        onClick={() => updateSubtitlePrefs({ color: c.id })}
-                        className={cn(
-                          "h-7 w-7 rounded-full border-2 transition-transform",
-                          subtitlePrefs.color === c.id
-                            ? "scale-110 border-white"
-                            : "border-white/20 hover:border-white/50"
-                        )}
-                        style={{ backgroundColor: c.css }}
-                      />
-                    ))}
-                  </div>
-                </div>
-                <SubtitleOptionRow
-                  label="Background"
-                  options={SUBTITLE_BACKGROUNDS}
-                  value={subtitlePrefs.background}
-                  onChange={(background) => updateSubtitlePrefs({ background })}
-                />
-                <div className="space-y-1.5">
-                  <p className="text-xs text-white/60">Timing (this show)</p>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-xs text-white hover:bg-white/15 hover:text-white"
-                      onClick={() => changeSubtitleOffset(subtitleOffset - 0.5)}
-                    >
-                      −0.5s
-                    </Button>
-                    <span className="min-w-[4.5rem] text-center font-mono text-sm tabular-nums">
-                      {subtitleOffset > 0 ? "+" : ""}
-                      {subtitleOffset.toFixed(1)}s
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-xs text-white hover:bg-white/15 hover:text-white"
-                      onClick={() => changeSubtitleOffset(subtitleOffset + 0.5)}
-                    >
-                      +0.5s
-                    </Button>
-                    {subtitleOffset !== 0 ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="ml-auto h-7 px-2 text-xs text-white/70 hover:bg-white/15 hover:text-white"
-                        onClick={() => changeSubtitleOffset(0)}
-                      >
-                        Reset
-                      </Button>
-                    ) : null}
-                  </div>
-                  <p className="text-[11px] text-white/50">
-                    Subtitles too early? Add time. Too late? Remove time.
-                  </p>
-                </div>
-              </PopoverContent>
-            </Popover>
           ) : null}
           {onDownload ? (
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="icon"
               onClick={onDownload}
-              disabled={loadingEpisode || !playUrl || isDownloading}
-              className="h-8 border border-white/25 bg-white/[0.12] px-3 text-white shadow-sm backdrop-blur-xl hover:bg-white/[0.18] hover:text-white shrink-0 text-xs gap-1.5"
-              title="Download episode"
+              disabled={loadingEpisode || !playUrl || isDownloading || isDownloaded}
+              className={cn(barIconClass, "disabled:opacity-100")}
+              title={
+                isDownloading ? "Downloading..." : isDownloaded ? "Downloaded" : "Download episode"
+              }
+              aria-label={
+                isDownloading ? "Downloading" : isDownloaded ? "Downloaded" : "Download episode"
+              }
             >
               {isDownloading ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Downloading...</span>
-                </>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : isDownloaded ? (
-                <>
-                  <CheckCircle2 className="h-3.5 w-3.5 text-green-400" />
-                  <span>Downloaded</span>
-                </>
+                <CheckCircle2 className="h-3.5 w-3.5 text-green-400" />
               ) : (
-                <>
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Download</span>
-                </>
+                <Download className="h-3.5 w-3.5" />
               )}
             </Button>
           ) : null}
+          <Popover open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={!playUrl}
+                className={cn(
+                  barIconClass,
+                  prefs.anime4k !== "off" && "border-[hsl(var(--volt))]/70 text-[hsl(var(--volt))]"
+                )}
+                title="Player settings"
+                aria-label="Player settings"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              side="bottom"
+              align="end"
+              className="w-[22rem] border-white/15 bg-black/90 p-0 text-white"
+            >
+              <div
+                role="tablist"
+                aria-label="Player settings"
+                className="flex gap-1 border-b border-white/10 p-1.5"
+              >
+                {SETTINGS_TABS.filter(
+                  (tab) => tab.id !== "subtitles" || (subtitleTracks?.length ?? 0) > 0
+                )
+                  .filter((tab) => tab.id !== "upscaler" || isAnime4KSupported())
+                  .map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={settingsTabShown === tab.id}
+                      onClick={() => setSettingsTab(tab.id)}
+                      className={cn(
+                        "flex-1 rounded-md px-2 py-1.5 text-xs transition-colors",
+                        settingsTabShown === tab.id
+                          ? "bg-white/15 text-white"
+                          : "text-white/60 hover:bg-white/10 hover:text-white"
+                      )}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+              </div>
+              <div className="max-h-[min(28rem,60vh)] space-y-4 overflow-y-auto p-4">
+                {settingsTabShown === "playback" ? (
+                  <>
+                    {sources && sources.length > 1 && onSourceSelect ? (
+                      <SettingRow label="Source">
+                        <Select
+                          value={activeSourceId ?? undefined}
+                          onValueChange={onSourceSelect}
+                          disabled={loadingEpisode || sourceSwitching}
+                        >
+                          <SelectTrigger className={cn(watchSelectTriggerClass, "w-40")}>
+                            {sourceSwitching ? (
+                              <span className="flex items-center gap-2">
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                Switching...
+                              </span>
+                            ) : (
+                              <SelectValue placeholder="Source" />
+                            )}
+                          </SelectTrigger>
+                          <SelectContent className={watchSelectContentClass}>
+                            {sources.map((source) => (
+                              <SelectItem
+                                key={source.id}
+                                value={source.id}
+                                className={watchSelectItemClass}
+                              >
+                                {source.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </SettingRow>
+                    ) : null}
+                    {streamQualities && streamQualities.length > 1 && onQualitySelect ? (
+                      <SettingRow label="Quality">
+                        <Select
+                          value={selectedQuality ?? streamQualities[0]?.id}
+                          onValueChange={onQualitySelect}
+                          disabled={loadingEpisode || !playUrl}
+                        >
+                          <SelectTrigger className={cn(watchSelectTriggerClass, "w-40")}>
+                            <SelectValue placeholder="Quality" />
+                          </SelectTrigger>
+                          <SelectContent className={watchSelectContentClass}>
+                            {streamQualities.map((quality) => (
+                              <SelectItem
+                                key={quality.id}
+                                value={quality.id}
+                                className={watchSelectItemClass}
+                              >
+                                {quality.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </SettingRow>
+                    ) : null}
+                    <SettingSwitch
+                      label="Skip intros and outros"
+                      hint="Saved for all shows."
+                      checked={autoSkipOn}
+                      onChange={toggleAutoSkip}
+                    />
+                    {nextEpisode != null && onPlayNextEpisode ? (
+                      <SettingSwitch
+                        label="Play next episode automatically"
+                        checked={autoNextEnabled}
+                        onChange={toggleAutoNext}
+                      />
+                    ) : null}
+                  </>
+                ) : settingsTabShown === "subtitles" ? (
+                  <>
+                    <SettingRow label="Track">
+                      <Select
+                        value={activeSubtitleLabel ?? SUBTITLES_OFF_VALUE}
+                        onValueChange={(value) => {
+                          subtitleChosenRef.current = true;
+                          setActiveSubtitleLabel(value === SUBTITLES_OFF_VALUE ? null : value);
+                        }}
+                        disabled={loadingEpisode || !playUrl}
+                      >
+                        <SelectTrigger className={cn(watchSelectTriggerClass, "w-40")}>
+                          <SelectValue placeholder="Subtitles" />
+                        </SelectTrigger>
+                        <SelectContent className={watchSelectContentClass}>
+                          <SelectItem value={SUBTITLES_OFF_VALUE} className={watchSelectItemClass}>
+                            Off
+                          </SelectItem>
+                          {(subtitleTracks ?? []).map((track) => (
+                            <SelectItem
+                              key={`${track.srclang}:${track.label}`}
+                              value={track.label}
+                              className={watchSelectItemClass}
+                            >
+                              {track.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </SettingRow>
+                    <SubtitleOptionRow
+                      label="Size"
+                      options={SUBTITLE_SIZES}
+                      value={subtitlePrefs.size}
+                      onChange={(size) => updateSubtitlePrefs({ size })}
+                    />
+                    <div className="space-y-1.5">
+                      <p className="text-xs text-white/60">Colour</p>
+                      <div className="flex gap-2">
+                        {SUBTITLE_COLORS.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            title={c.label}
+                            aria-label={c.label}
+                            aria-pressed={subtitlePrefs.color === c.id}
+                            onClick={() => updateSubtitlePrefs({ color: c.id })}
+                            className={cn(
+                              "h-7 w-7 rounded-full border-2 transition-transform",
+                              subtitlePrefs.color === c.id
+                                ? "scale-110 border-white"
+                                : "border-white/20 hover:border-white/50"
+                            )}
+                            style={{ backgroundColor: c.css }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <SubtitleOptionRow
+                      label="Background"
+                      options={SUBTITLE_BACKGROUNDS}
+                      value={subtitlePrefs.background}
+                      onChange={(background) => updateSubtitlePrefs({ background })}
+                    />
+                    <div className="space-y-1.5">
+                      <p className="text-xs text-white/60">Timing (this show)</p>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-xs text-white hover:bg-white/15 hover:text-white"
+                          onClick={() => changeSubtitleOffset(subtitleOffset - 0.5)}
+                        >
+                          −0.5s
+                        </Button>
+                        <span className="min-w-[4.5rem] text-center font-mono text-sm tabular-nums">
+                          {subtitleOffset > 0 ? "+" : ""}
+                          {subtitleOffset.toFixed(1)}s
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-xs text-white hover:bg-white/15 hover:text-white"
+                          onClick={() => changeSubtitleOffset(subtitleOffset + 0.5)}
+                        >
+                          +0.5s
+                        </Button>
+                        {subtitleOffset !== 0 ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="ml-auto h-7 px-2 text-xs text-white/70 hover:bg-white/15 hover:text-white"
+                            onClick={() => changeSubtitleOffset(0)}
+                          >
+                            Reset
+                          </Button>
+                        ) : null}
+                      </div>
+                      <p className="text-[11px] text-white/50">
+                        Subtitles too early? Add time. Too late? Remove time.
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <UpscalerOptions
+                    info={upscaleInfo}
+                    error={sharpenError}
+                    onModeChange={() => setSharpenError(false)}
+                  />
+                )}
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
       </div>
     </div>
   );
 }
 
-/** Segmented choice used in the subtitle popover. */
+type SettingsTab = "playback" | "subtitles" | "upscaler";
+const SETTINGS_TABS: Array<{ id: SettingsTab; label: string }> = [
+  { id: "playback", label: "Playback" },
+  { id: "subtitles", label: "Subtitles" },
+  { id: "upscaler", label: "Upscaler" },
+];
+const barIconClass =
+  "h-8 w-8 shrink-0 border border-white/25 bg-white/[0.12] p-0 text-white shadow-sm hover:bg-white/[0.18] hover:text-white";
+
+/** Label on the left, control on the right. */
+function SettingRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm text-white/80">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+/** On/off row with a small switch. */
+function SettingSwitch({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={onChange}
+      className="flex w-full items-center justify-between gap-3 text-left"
+    >
+      <span className="min-w-0">
+        <span className="block text-sm text-white/80">{label}</span>
+        {hint ? <span className="block text-[11px] text-white/45">{hint}</span> : null}
+      </span>
+      <span
+        aria-hidden
+        className={cn(
+          "relative h-5 w-9 shrink-0 rounded-full transition-colors",
+          checked ? "bg-[hsl(var(--volt))]" : "bg-white/20"
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform",
+            checked ? "translate-x-[1.125rem] bg-black" : "translate-x-0.5"
+          )}
+        />
+      </span>
+    </button>
+  );
+}
+
+/** Segmented choice used in the subtitle settings. */
 function SubtitleOptionRow<T extends string>({
   label,
   options,

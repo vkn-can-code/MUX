@@ -37,7 +37,7 @@ export function UpscalerButton({
   error: boolean;
   onModeChange?: () => void;
 }) {
-  const [prefs, updatePrefs] = usePlayerPreferences();
+  const [prefs] = usePlayerPreferences();
   const mode = prefs.anime4k;
 
   return (
@@ -65,48 +65,68 @@ export function UpscalerButton({
         align="end"
         className="w-80 space-y-3 border-white/15 bg-black/90 text-white"
       >
-        <div className="space-y-1.5">
-          <p className="text-xs text-white/60">Upscaler (Anime4K)</p>
-          <div className="flex rounded-lg border border-white/15 p-0.5">
-            {MODES.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={mode === option.id}
-                onClick={() => {
-                  onModeChange?.();
-                  updatePrefs({ anime4k: option.id });
-                }}
-                className={cn(
-                  "flex-1 rounded-md px-2 py-1 text-xs transition-colors",
-                  mode === option.id
-                    ? "bg-white text-black"
-                    : "text-white/75 hover:bg-white/10 hover:text-white"
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {info ? (
-          <p className="font-mono text-sm tabular-nums">
-            {info.sourceHeight}p → {info.outputHeight}p
-            <span className="ml-2 font-sans text-xs text-white/50">{info.preset}</span>
-          </p>
-        ) : null}
-
-        <p className="text-xs leading-relaxed text-white/60">
-          {error
-            ? "The upscaler couldn't start on this graphics card, so it's off."
-            : DESCRIPTIONS[mode]}
-        </p>
-        <p className="text-[11px] leading-relaxed text-white/45">
-          Runs on your graphics card, entirely on this computer. Works offline, including for
-          downloads.
-        </p>
+        <UpscalerOptions info={info} error={error} onModeChange={onModeChange} />
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** Upscaler mode choice and status, for the player's settings panel. */
+export function UpscalerOptions({
+  info,
+  error,
+  onModeChange,
+}: {
+  info: Anime4KInfo | null;
+  /** The GPU couldn't run it this session. */
+  error: boolean;
+  onModeChange?: () => void;
+}) {
+  const [prefs, updatePrefs] = usePlayerPreferences();
+  const mode = prefs.anime4k;
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <p className="text-xs text-white/60">Upscaler (Anime4K)</p>
+        <div className="flex rounded-lg border border-white/15 p-0.5">
+          {MODES.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={mode === option.id}
+              onClick={() => {
+                onModeChange?.();
+                updatePrefs({ anime4k: option.id });
+              }}
+              className={cn(
+                "flex-1 rounded-md px-2 py-1 text-xs transition-colors",
+                mode === option.id
+                  ? "bg-white text-black"
+                  : "text-white/75 hover:bg-white/10 hover:text-white"
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {info ? (
+        <p className="font-mono text-sm tabular-nums">
+          {info.sourceHeight}p → {info.outputHeight}p
+          <span className="ml-2 font-sans text-xs text-white/50">{info.preset}</span>
+        </p>
+      ) : null}
+
+      <p className="text-xs leading-relaxed text-white/60">
+        {error
+          ? "The upscaler couldn't start on this graphics card, so it's off."
+          : DESCRIPTIONS[mode]}
+      </p>
+      <p className="text-[11px] leading-relaxed text-white/45">
+        Runs on your graphics card, entirely on this computer. Works offline, including for
+        downloads.
+      </p>
+    </div>
   );
 }
