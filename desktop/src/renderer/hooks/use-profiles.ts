@@ -24,9 +24,9 @@ export function useProfiles() {
     async (id: string, name: string) => setState(await window.profiles.rename(id, name)),
     []
   );
-  const remove = useCallback(async (id: string) => setState(await window.profiles.remove(id)), []);
-  const switchTo = useCallback((id: string) => window.profiles.switchTo(id), []);
+  /** Re-reads the list after a PIN or kids change. */
+  const refresh = useCallback(async () => setState(await window.profiles.get()), []);
 
   const active = state?.profiles.find((p) => p.id === state.activeId) ?? null;
-  return { state, active, create, rename, remove, switchTo };
+  return { state, active, create, rename, refresh };
 }

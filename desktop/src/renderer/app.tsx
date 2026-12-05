@@ -1,12 +1,14 @@
 // MUX display type (bundled, works offline).
 import "@fontsource/space-grotesk/500.css";
 import "@fontsource/space-grotesk/700.css";
-import React, { lazy, useEffect } from "react";
+import React, { lazy, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useTranslation } from "react-i18next";
 import { HashRouter, Route, Routes } from "react-router-dom";
 
 import { ErrorBoundary } from "@/renderer/components/error-boundary";
+import { LockScreen } from "@/renderer/components/lock-screen";
+import { PinPromptHost } from "@/renderer/components/pin-prompt";
 import { ScrollToTop } from "@/renderer/components/scroll-to-top";
 import { SplashScreen } from "@/renderer/components/splash-screen";
 import { initI18n } from "@/renderer/helpers/i18n/i18n";
@@ -16,6 +18,7 @@ import SidebarLayout from "@/renderer/layouts/sidebar-layout";
 import { loadIncognito } from "@/renderer/lib/incognito";
 import { applySubtitleStyle } from "@/renderer/lib/subtitle-preferences";
 import { WelcomePage } from "@/renderer/pages/welcome-page";
+import type { ProfilesState } from "@/shared/profile-types";
 
 /*
  * Pages other than Home load on first visit (code-split), so startup parses and
@@ -54,6 +57,14 @@ const WatchPage = lazy(() =>
 
 export default function App() {
   const { i18n } = useTranslation();
+  // Profiles with a PIN: the app stays behind the lock screen until it's entered.
+  const [profiles, setProfiles] = useState<ProfilesState | null>(null);
+  useEffect(() => {
+    void window.profiles
+      .get()
+      .then(setProfiles)
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     void syncThemeWithLocal();
@@ -64,8 +75,18 @@ export default function App() {
     void updateAppLanguage(i18n);
   }, []);
 
+  if (profiles?.activeLocked) {
+    return (
+      <ErrorBoundary scope="MUX">
+        <LockScreen state={profiles} />
+        <PinPromptHost />
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary scope="MUX">
+      <PinPromptHost />
       <HashRouter>
         <SplashScreen />
         <ScrollToTop />

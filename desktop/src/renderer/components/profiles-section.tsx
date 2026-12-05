@@ -1,16 +1,43 @@
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, Lock, LockOpen, Pencil, Plus, Trash2, X } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 
+import { askPin } from "@/renderer/components/pin-prompt";
 import { ProfileAvatar } from "@/renderer/components/profile-switcher";
 import { Button } from "@/renderer/components/ui/button";
 import { Input } from "@/renderer/components/ui/input";
+import { Switch } from "@/renderer/components/ui/switch";
 import { useProfiles } from "@/renderer/hooks/use-profiles";
+import { switchToProfile } from "@/renderer/lib/profile-actions";
+import type { Profile } from "@/shared/profile-types";
 
 const MAX_PROFILES = 8;
 
+/** Choose a PIN, then type it again; saved once both match. */
+async function choosePin(profile: Profile): Promise<void> {
+  let first = "";
+  const chosen = await askPin({
+    title: `Choose a PIN for ${profile.name}`,
+    description: "4 digits. MUX asks for it when opening or switching to this profile.",
+    submit: (pin) => {
+      first = pin;
+      return Promise.resolve({ ok: true });
+    },
+  });
+  if (!chosen) return;
+  await askPin({
+    title: "Type the PIN again",
+    submit: (pin) =>
+      pin === first
+        ? window.profiles.setPin(profile.id, pin)
+        : Promise.resolve({ ok: false, reason: "mismatch" }),
+  });
+}
+
 /** Settings › Profiles: separate history, follows and accounts per person. */
 export function ProfilesSection() {
-  const { state, create, rename, remove, switchTo } = useProfiles();
+  const { state, active: activeProfile, create, rename, refresh } = useProfiles();
+  // A kids profile can't change PINs, kids mode, or other profiles.
+  const manageable = !activeProfile?.kids;
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -42,7 +69,8 @@ export function ProfilesSection() {
         <h2 className="text-sm font-medium">Profiles</h2>
         <p className="text-sm text-muted-foreground">
           Each profile has its own watch history, followed shows and AniList / MyAnimeList accounts.
-          Settings and downloads are shared.
+          Settings and downloads are shared. A PIN keeps others out of a profile; a kids profile
+          hides adult and Ecchi titles.
         </p>
       </div>
 
@@ -94,16 +122,61 @@ export function ProfilesSection() {
               ) : (
                 <>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{p.name}</p>
-                    {active ? <p className="text-xs text-muted-foreground">In use</p> : null}
+                    <p className="flex items-center gap-1.5 truncate text-sm font-medium">
+                      {p.name}
+                      {p.locked ? (
+                        <Lock className="h-3 w-3 text-muted-foreground" aria-label="Has a PIN" />
+                      ) : null}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {[active ? "In use" : null, p.kids ? "Kids" : null]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </p>
                   </div>
+                  {manageable && p.id !== "default" ? (
+                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                      Kids
+                      <Switch
+                        checked={p.kids === true}
+                        onCheckedChange={(on) => {
+                          void window.profiles.setKids(p.id, on).then(refresh);
+                        }}
+                        aria-label={`Kids profile: ${p.name}`}
+                      />
+                    </label>
+                  ) : null}
+                  {manageable ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 gap-1.5"
+                      onClick={() => {
+                        const done = p.locked
+                          ? askPin({
+                              title: `Enter ${p.name}'s PIN to remove it`,
+                              submit: (pin) => window.profiles.setPin(p.id, null, pin),
+                            })
+                          : choosePin(p);
+                        void Promise.resolve(done).then(refresh);
+                      }}
+                    >
+                      {p.locked ? (
+                        <LockOpen className="h-3.5 w-3.5" />
+                      ) : (
+                        <Lock className="h-3.5 w-3.5" />
+                      )}
+                      {p.locked ? "Remove PIN" : "Set PIN"}
+                    </Button>
+                  ) : null}
                   {!active ? (
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       className="h-8"
-                      onClick={() => void switchTo(p.id)}
+                      onClick={() => void switchToProfile(p)}
                     >
                       Switch
                     </Button>
@@ -121,7 +194,7 @@ export function ProfilesSection() {
                   >
                     <Pencil className="h-4 w-4" />
                   </Button>
-                  {p.id !== "default" ? (
+                  {manageable && p.id !== "default" ? (
                     <Button
                       type="button"
                       size="sm"
@@ -134,7 +207,16 @@ export function ProfilesSection() {
                             `Delete the profile "${p.name}"? Its watch history, followed shows and linked accounts are removed from this device.`
                           )
                         ) {
-                          void remove(p.id);
+                          void (async () => {
+                            const result = await window.profiles.remove(p.id);
+                            if (!result.ok && p.locked) {
+                              await askPin({
+                                title: `Enter ${p.name}'s PIN to delete it`,
+                                submit: (pin) => window.profiles.remove(p.id, pin),
+                              });
+                            }
+                            await refresh();
+                          })();
                         }
                       }}
                     >
@@ -148,7 +230,13 @@ export function ProfilesSection() {
         })}
       </ul>
 
-      {state.profiles.length < MAX_PROFILES ? (
+      {!manageable ? (
+        <p className="text-xs text-muted-foreground">
+          PINs, kids mode and other profiles can be changed from a grown-up profile.
+        </p>
+      ) : null}
+
+      {manageable && state.profiles.length < MAX_PROFILES ? (
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => {

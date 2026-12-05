@@ -45,4 +45,3 @@ export function addWindowEventListeners() {
     return win ? isMiniPlayer(win) : false;
   });
 }
-

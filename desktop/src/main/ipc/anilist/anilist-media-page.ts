@@ -1,3 +1,4 @@
+import { KIDS_HIDDEN_GENRES, isActiveKids } from "@/main/profile-store";
 import type {
   AniListMediaPageResult,
   AniListMediaPageVariables,
@@ -262,10 +263,15 @@ function graphqlVariablesFromInput(input: AniListMediaPageVariables): Record<str
 export async function fetchAniListMediaPage(
   variables: AniListMediaPageVariables
 ): Promise<AniListMediaPageResult> {
-  const data = await postAniListGraphql<AniListMediaPageData>(
-    ANILIST_MEDIA_PAGE_QUERY,
-    graphqlVariablesFromInput(variables)
-  );
+  const vars = graphqlVariablesFromInput(variables);
+  // Kids profile: never adult titles, and no Ecchi.
+  if (isActiveKids()) {
+    vars.isAdult = false;
+    vars.excludedGenres = [
+      ...new Set([...((vars.excludedGenres as string[] | undefined) ?? []), ...KIDS_HIDDEN_GENRES]),
+    ];
+  }
+  const data = await postAniListGraphql<AniListMediaPageData>(ANILIST_MEDIA_PAGE_QUERY, vars);
 
   const page = data.Page;
   if (!page?.pageInfo) {

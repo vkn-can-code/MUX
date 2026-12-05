@@ -1,3 +1,4 @@
+import { KIDS_HIDDEN_GENRES, isActiveKids } from "@/main/profile-store";
 import type { AniListShowDetails } from "@/shared/types";
 
 import { postAniListGraphql } from "./anilist-api";
@@ -60,7 +61,7 @@ function usable(
  * Shows AniList users recommend for `mediaId` (best rated first), topped up with
  * well-rated shows sharing its main genres when there are only a few.
  */
-export async function getAniListRecommendations(mediaId: number): Promise<AniListShowDetails[]> {
+async function fetchRecommendations(mediaId: number): Promise<AniListShowDetails[]> {
   if (!Number.isInteger(mediaId) || mediaId <= 0) throw new Error("Invalid AniList media id");
   const cached = cache.get(mediaId);
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.data;
@@ -107,4 +108,11 @@ export async function getAniListRecommendations(mediaId: number): Promise<AniLis
 
   cache.set(mediaId, { fetchedAt: Date.now(), data: items });
   return items;
+}
+
+/** Recommendations for the active profile (kids profiles: no Ecchi). */
+export async function getAniListRecommendations(mediaId: number): Promise<AniListShowDetails[]> {
+  const shows = await fetchRecommendations(mediaId);
+  if (!isActiveKids()) return shows;
+  return shows.filter((s) => !s.genres?.some((g) => KIDS_HIDDEN_GENRES.includes(g)));
 }

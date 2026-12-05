@@ -1,3 +1,4 @@
+import { KIDS_HIDDEN_GENRES, isActiveKids } from "@/main/profile-store";
 import type { AniListAiringScheduleItem } from "@/shared/types";
 
 import { postAniListGraphql } from "./anilist-api";
@@ -13,6 +14,7 @@ const AIRING_SCHEDULE_QUERY = `
         media {
           id
           isAdult
+          genres
           format
           title { english romaji native userPreferred }
           coverImage { large extraLarge color }
@@ -33,7 +35,12 @@ interface AiringSchedulePage {
     pageInfo?: { hasNextPage?: boolean | null } | null;
     airingSchedules?: Array<
       | (Omit<AniListAiringScheduleItem, "media"> & {
-          media?: (AniListAiringScheduleItem["media"] & { isAdult?: boolean | null }) | null;
+          media?:
+            | (AniListAiringScheduleItem["media"] & {
+                isAdult?: boolean | null;
+                genres?: string[] | null;
+              })
+            | null;
         })
       | null
     > | null;
@@ -52,7 +59,8 @@ export async function getAniListAiringSchedule(
   if (!Number.isInteger(fromSec) || !Number.isInteger(toSec) || toSec <= fromSec) return [];
   // Cap the range at two weeks so a bad call can't page through months.
   const to = Math.min(toSec, fromSec + 14 * 24 * 60 * 60);
-  const key = `${fromSec}-${to}`;
+  // Kids profiles get their own filtered copy.
+  const key = `${fromSec}-${to}${isActiveKids() ? "-kids" : ""}`;
   const cached = cache.get(key);
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.items;
 
@@ -68,6 +76,7 @@ export async function getAniListAiringSchedule(
 }
 
 async function fetchSchedule(fromSec: number, to: number): Promise<AniListAiringScheduleItem[]> {
+  const kids = isActiveKids();
   const items: AniListAiringScheduleItem[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
     const data = await postAniListGraphql<AiringSchedulePage>(AIRING_SCHEDULE_QUERY, {
@@ -77,8 +86,10 @@ async function fetchSchedule(fromSec: number, to: number): Promise<AniListAiring
     });
     for (const row of data.Page?.airingSchedules ?? []) {
       if (!row?.media || row.media.isAdult) continue;
+      if (kids && row.media.genres?.some((g) => KIDS_HIDDEN_GENRES.includes(g))) continue;
       const media: AniListAiringScheduleItem["media"] = { ...row.media };
       delete (media as { isAdult?: boolean | null }).isAdult;
+      delete (media as { genres?: string[] | null }).genres;
       items.push({ id: row.id, airingAt: row.airingAt, episode: row.episode, media });
     }
     if (!data.Page?.pageInfo?.hasNextPage) break;

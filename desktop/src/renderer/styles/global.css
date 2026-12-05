@@ -1230,6 +1230,30 @@ html.oa-mini .vjs-volume-panel {
   display: none !important;
 }
 
+/* Wrong PIN: a short horizontal shake. */
+@keyframes oa-pin-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  20%,
+  60% {
+    transform: translate3d(-6px, 0, 0);
+  }
+  40%,
+  80% {
+    transform: translate3d(6px, 0, 0);
+  }
+}
+.oa-pin-shake {
+  animation: oa-pin-shake 320ms ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .oa-pin-shake {
+    animation: none;
+  }
+}
+
 /* Soft fade at the top and bottom edges of a scrolling list. */
 .oa-fade-y {
   mask-image: linear-gradient(
