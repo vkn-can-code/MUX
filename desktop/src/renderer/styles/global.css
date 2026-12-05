@@ -1230,6 +1230,13 @@ html.oa-mini .vjs-volume-panel {
   display: none !important;
 }
 
+/* Anime4K layer slot inside the player: over the video, under the controls. */
+.oa-a4k-slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 /* Wrong PIN: a short horizontal shake. */
 @keyframes oa-pin-shake {
   0%,

@@ -19,6 +19,8 @@ export interface PlayerPreferences {
    * watched downloads). Below 100 so the ending song doesn't have to play out.
    */
   watchedPercent: number;
+  /** Anime4K sharpening on the GPU: off, light (restore) or strong (restore + upscale). */
+  anime4k: "off" | "light" | "strong";
 }
 
 const STORAGE_KEY = "oa:playerPreferences";
@@ -32,6 +34,7 @@ const DEFAULTS: PlayerPreferences = {
   autoplayNext: true,
   autoSwitchSource: true,
   watchedPercent: 85,
+  anime4k: "off",
 };
 
 /** Choices offered in Settings. */

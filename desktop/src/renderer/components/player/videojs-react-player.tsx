@@ -205,6 +205,9 @@ function MediaSurfaceInner({ src, className, videoRef, handlers }: MediaSurfaceP
             onError={handlers.onError}
           />
         )}
+        {/* Layer above the video and below the controls (Anime4K output). Prop-less
+            so it never re-renders this memoized surface. */}
+        <div className="oa-a4k-slot" aria-hidden />
       </VideoSkin>
     </Player.Provider>
   );
