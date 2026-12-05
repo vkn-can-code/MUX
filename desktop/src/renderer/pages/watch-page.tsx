@@ -883,23 +883,6 @@ export function WatchPage() {
     if (nextSource) void switchSource(nextSource);
   }, [activeSource, nextSource, switchSource]);
 
-  // Automatic fallback: when the current source can't load or keeps failing,
-  // move on to the next untried source (once per source per episode).
-  useEffect(() => {
-    if (!playerPrefs.autoSwitchSource || sourceSwitching || loadingEpisode) return;
-    if (!error && !playbackError) return;
-    if (!nextSource) return;
-    tryNextSource();
-  }, [
-    error,
-    playbackError,
-    playerPrefs.autoSwitchSource,
-    sourceSwitching,
-    loadingEpisode,
-    nextSource,
-    tryNextSource,
-  ]);
-
   const onQualitySelect = useCallback(
     (qualityId: string) => {
       const stream = activeStreamRef.current;
@@ -982,6 +965,49 @@ export function WatchPage() {
     setError(null);
     void loadStream(currentEpisode.toString(), resumeFrom != null ? { resumeFrom } : undefined);
   }, [clearReconnectTimeout, currentEpisode, loadStream]);
+
+  /** Episode loads already retried once on the same source (source:episode:mode). */
+  const silentRetriesRef = useRef(new Set<string>());
+  const [sourceNotice, setSourceNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!sourceNotice) return;
+    const id = window.setTimeout(() => setSourceNotice(null), 4000);
+    return () => window.clearTimeout(id);
+  }, [sourceNotice]);
+
+  // When the current source can't load: first retry it once quietly (most
+  // failures are passing ones, such as a provider rotating its keys), then
+  // move on to the next untried source (once per source per episode).
+  useEffect(() => {
+    if (sourceSwitching || loadingEpisode) return;
+    if (!error && !playbackError) return;
+    const retryKey = `${activeSource ?? ""}:${currentEpisode}:${playbackMode}`;
+    if (error && !silentRetriesRef.current.has(retryKey)) {
+      silentRetriesRef.current.add(retryKey);
+      retryStream();
+      return;
+    }
+    if (!playerPrefs.autoSwitchSource || !nextSource) return;
+    const from = activeSource ? STREAM_PROVIDER_LABELS[activeSource] : null;
+    setSourceNotice(
+      from
+        ? `${from} isn't working right now. Switched to ${STREAM_PROVIDER_LABELS[nextSource]}.`
+        : `Switched to ${STREAM_PROVIDER_LABELS[nextSource]}.`
+    );
+    tryNextSource();
+  }, [
+    error,
+    playbackError,
+    playerPrefs.autoSwitchSource,
+    sourceSwitching,
+    loadingEpisode,
+    nextSource,
+    tryNextSource,
+    retryStream,
+    activeSource,
+    currentEpisode,
+    playbackMode,
+  ]);
 
   const handleVideoError = useCallback(() => {
     const el = videoRef.current;
@@ -1184,6 +1210,14 @@ export function WatchPage() {
   return (
     <div className="flex h-full min-h-0 w-full flex-1 flex-col lg:flex-row">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {sourceNotice ? (
+          <div
+            role="status"
+            className="pointer-events-none absolute left-1/2 top-16 z-40 -translate-x-1/2 rounded-full border border-white/15 bg-black/80 px-4 py-1.5 text-sm text-white shadow-lg backdrop-blur"
+          >
+            {sourceNotice}
+          </div>
+        ) : null}
         <WatchVideoPlayerShell
           playUrl={playUrl}
           streamRevision={streamRevision}
