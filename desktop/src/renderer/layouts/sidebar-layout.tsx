@@ -51,6 +51,20 @@ export default function SidebarLayout() {
   // Offline mode shows only the downloads library (Settings stays reachable).
   const showOfflineShell = offlineMode && pathname !== "/settings";
 
+  const page = (
+    // Keyed by route: navigating away from a crashed page clears the error.
+    <ErrorBoundary key={pathname} onGoHome={() => navigate("/")}>
+      {/* Shown for the moment a code-split page is loading on first visit. */}
+      <Suspense fallback={<div className="min-h-[50vh]" aria-busy="true" />}>
+        {showOfflineShell ? (
+          <OfflineShell online={online} onExit={() => setOfflineMode(false)} />
+        ) : (
+          <Outlet />
+        )}
+      </Suspense>
+    </ErrorBoundary>
+  );
+
   return (
     // The watch page is never pinned, to leave room for the video (hover still peeks).
     <SidebarProvider
@@ -77,18 +91,15 @@ export default function SidebarLayout() {
             isWatchPage ? "flex flex-col overflow-hidden" : "overflow-y-auto"
           )}
         >
-          {/* Keyed by route: navigating away from a crashed page clears the error. */}
-          <ErrorBoundary key={pathname} onGoHome={() => navigate("/")}>
-            {/* Shown for the moment a code-split page is loading on first visit. */}
-            <Suspense fallback={<div className="min-h-[50vh]" aria-busy="true" />}>
-              {showOfflineShell ? (
-                <OfflineShell online={online} onExit={() => setOfflineMode(false)} />
-              ) : (
-                <Outlet />
-              )}
-            </Suspense>
-          </ErrorBoundary>
-          {!isWatchPage ? <AppFooter /> : null}
+          {isWatchPage ? (
+            page
+          ) : (
+            // Fills the window so the footer sits at the bottom on short pages.
+            <div className="flex min-h-full flex-col">
+              <div className="flex-1">{page}</div>
+              <AppFooter />
+            </div>
+          )}
         </main>
       </SidebarInset>
     </SidebarProvider>

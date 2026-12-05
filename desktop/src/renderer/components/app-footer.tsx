@@ -56,13 +56,16 @@ const TAGLINES = [
 ];
 const TAGLINE_MS = 6000;
 
-/** App version as an episode tag: 1.0.4 -> "S1 · E04", 1.2.0 -> "S1.2 · E00". */
+/**
+ * App version as an episode tag: the major version is the season, the minor
+ * the episode, and a patch a ".5"-style half episode. 1.2.0 -> "S1 · E02",
+ * 1.2.1 -> "S1 · E02.1", 2.0.0 -> "S2 · E00".
+ */
 function toEpisodeTag(version: string): string | null {
   const m = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
   if (!m) return null;
   const [, major, minor, patch] = m;
-  const season = minor === "0" ? major : `${major}.${minor}`;
-  return `S${season} · E${patch.padStart(2, "0")}`;
+  return `S${major} · E${minor.padStart(2, "0")}${patch === "0" ? "" : `.${patch}`}`;
 }
 
 export function AppFooter() {
@@ -134,7 +137,8 @@ export function AppFooter() {
 
   return (
     <footer ref={ref} className="mt-auto w-full pt-8">
-      <div className="mx-auto w-full max-w-[1600px] px-8 md:px-12">
+      {/* Same width and side padding as the pages, so the rule lines up with them. */}
+      <div className="mx-auto w-full max-w-[1600px] px-6 md:px-8">
         <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-border/60 py-5 text-xs text-muted-foreground">
           <span className="inline-flex min-w-0 items-center gap-2.5">
             <FooterMark lit={lit} />
