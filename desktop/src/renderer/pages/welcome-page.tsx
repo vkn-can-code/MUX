@@ -555,7 +555,8 @@ export function WelcomePage() {
                                   episode: { ...entry.episode, index: ahead },
                                   currentDurationMs: 0,
                                 }
-                              : entry
+                              : entry,
+                            { nextIfFinished: true }
                           )
                         }
                         onRemove={() => void removeShow(entry)}

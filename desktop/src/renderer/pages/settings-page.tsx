@@ -586,31 +586,31 @@ export function SettingsPage() {
           </div>
           <div className="flex flex-col gap-2 sm:items-end sm:shrink-0 w-full sm:w-auto">
             <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-              <Button
-                type="button"
-                className="w-full sm:w-auto"
-                disabled={
-                  anilistStatusLoading || anilistDisconnectBusy || Boolean(anilistStatus?.connected)
-                }
-                onClick={() => {
-                  setAnilistConnectOpen(true);
-                }}
-              >
-                Connect
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                disabled={
-                  anilistStatusLoading || anilistDisconnectBusy || !anilistStatus?.connected
-                }
-                onClick={() => {
-                  void onAnilistDisconnect();
-                }}
-              >
-                {anilistDisconnectBusy ? "Disconnecting…" : "Disconnect"}
-              </Button>
+              {/* One action at a time: Connect when signed out, Disconnect when signed in. */}
+              {anilistStatus?.connected ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                  disabled={anilistStatusLoading || anilistDisconnectBusy}
+                  onClick={() => {
+                    void onAnilistDisconnect();
+                  }}
+                >
+                  {anilistDisconnectBusy ? "Disconnecting…" : "Disconnect"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  className="w-full sm:w-auto"
+                  disabled={anilistStatusLoading}
+                  onClick={() => {
+                    setAnilistConnectOpen(true);
+                  }}
+                >
+                  Connect
+                </Button>
+              )}
             </div>
           </div>
         </div>

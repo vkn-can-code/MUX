@@ -160,7 +160,7 @@ function HistoryTableSkeleton() {
               <th className="px-4 py-3 font-medium w-0" scope="col">
                 <span className="sr-only">Cover</span>
               </th>
-              <th className="px-4 py-3 font-medium min-w-[10rem]" scope="col">
+              <th className="px-4 py-3 font-medium min-w-[10rem] w-full" scope="col">
                 Show
               </th>
               <th className="px-4 py-3 font-medium whitespace-nowrap" scope="col">
@@ -256,7 +256,9 @@ export function HistoryPage() {
       } catch {
         // best-effort; show route also carries providerId
       }
-      navigate(`/show/${encodeURIComponent(entry.episode.id)}?providerId=${encodeURIComponent(entry.episode.providerId)}`);
+      navigate(
+        `/show/${encodeURIComponent(entry.episode.id)}?providerId=${encodeURIComponent(entry.episode.providerId)}`
+      );
     },
     [navigate]
   );
@@ -295,7 +297,7 @@ export function HistoryPage() {
                   <th className="px-4 py-3 font-medium w-0" scope="col">
                     <span className="sr-only">Cover</span>
                   </th>
-                  <th className="px-4 py-3 font-medium min-w-[10rem]" scope="col">
+                  <th className="px-4 py-3 font-medium min-w-[10rem] w-full" scope="col">
                     Show
                   </th>
                   <th className="px-4 py-3 font-medium whitespace-nowrap" scope="col">
@@ -347,8 +349,8 @@ export function HistoryPage() {
                           ) : null}
                         </div>
                       </td>
-                      <td className="px-4 py-3 font-medium min-w-0 max-w-[min(28rem,50vw)] align-middle">
-                        <span className="line-clamp-1">{animeTitle(entry)}</span>
+                      <td className="px-4 py-3 font-medium min-w-0 max-w-0 align-middle">
+                        <span className="line-clamp-2 leading-snug">{animeTitle(entry)}</span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap align-middle">
                         {entry.episode.index}

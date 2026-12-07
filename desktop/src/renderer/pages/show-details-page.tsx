@@ -501,13 +501,22 @@ export function ShowDetailsPage() {
   const resumeEntry = historyEntries
     .filter((e) => showProviderId && e.episode.providerId === showProviderId)
     .sort((a, b) => b.timestamp - a.timestamp)[0];
-  const resumeEpisode =
-    resumeEntry && episodes.includes(String(resumeEntry.episode.index))
-      ? String(resumeEntry.episode.index)
-      : null;
-
   /** Episodes up to this number count as watched on AniList. */
   const anilistProgress = details?.anilistListEntry?.progress ?? 0;
+  // Where to pick up: the latest episode started here (or the one after it,
+  // if it was finished), or the episode after AniList's progress when another
+  // device got further.
+  const localFinished =
+    resumeEntry != null &&
+    resumeEntry.totalDurationMs > 0 &&
+    resumeEntry.currentDurationMs / resumeEntry.totalDurationMs >= watchedRatio();
+  const localTarget = resumeEntry ? resumeEntry.episode.index + (localFinished ? 1 : 0) : 0;
+  const pickUpAt = Math.max(localTarget, anilistProgress > 0 ? anilistProgress + 1 : 0);
+  const resumeEpisode =
+    pickUpAt > 0 && episodes.includes(String(pickUpAt)) ? String(pickUpAt) : null;
+  /** Mid-way through that episode on this computer (else it starts fresh). */
+  const resumingMidway =
+    resumeEpisode != null && !localFinished && resumeEntry?.episode.index === pickUpAt;
   const episodeWatchState = (index: number) => {
     const progress = progressByKey.get(`${activeMode}-${index}`) ?? 0;
     // The watched threshold (Settings, 85% by default): the rest is usually the ending song.
@@ -945,7 +954,11 @@ export function ShowDetailsPage() {
                   className="h-11 gap-2 rounded-full px-6 font-semibold"
                 >
                   <Play className="h-4 w-4 fill-current" />
-                  {resumeEpisode ? `Continue episode ${resumeEpisode}` : "Watch now"}
+                  {resumeEpisode
+                    ? resumingMidway
+                      ? `Continue episode ${resumeEpisode}`
+                      : `Play episode ${resumeEpisode}`
+                    : "Watch now"}
                 </Button>
                 {canFollow && anilistMediaId != null ? (
                   <Button

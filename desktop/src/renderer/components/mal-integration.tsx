@@ -49,23 +49,26 @@ export function MalIntegration() {
         </p>
       </div>
       <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-        <Button
-          type="button"
-          className="w-full sm:w-auto"
-          disabled={busy || status.connected}
-          onClick={() => void run(() => window.mal.connect())}
-        >
-          Connect
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full sm:w-auto"
-          disabled={busy || !status.connected}
-          onClick={() => void run(() => window.mal.disconnect())}
-        >
-          Disconnect
-        </Button>
+        {status.connected ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full sm:w-auto"
+            disabled={busy}
+            onClick={() => void run(() => window.mal.disconnect())}
+          >
+            Disconnect
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            className="w-full sm:w-auto"
+            disabled={busy}
+            onClick={() => void run(() => window.mal.connect())}
+          >
+            Connect
+          </Button>
+        )}
       </div>
     </div>
   );
