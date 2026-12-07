@@ -50,14 +50,14 @@ function listEntryBadges(entry: AniListListEntry): React.ReactNode {
   if (entry.progress > 0) {
     const total = entry.media.episodes;
     badges.push(
-      <Badge key="progress" variant="glass" className="text-white text-xs">
+      <Badge key="progress" variant="glass" className="bg-white/20 text-white text-xs">
         {total ? `Ep ${entry.progress}/${total}` : `Ep ${entry.progress}`}
       </Badge>
     );
   }
   if (entry.status === "REPEATING") {
     badges.push(
-      <Badge key="rewatch" variant="glass" className="text-white text-xs">
+      <Badge key="rewatch" variant="glass" className="bg-white/20 text-white text-xs">
         Rewatching
       </Badge>
     );
@@ -194,7 +194,7 @@ export function BookmarksPage() {
     mediaToCardItem(
       media,
       media.isFavourite ? (
-        <Badge variant="glass" className="text-white text-xs">
+        <Badge variant="glass" className="bg-white/20 text-white text-xs">
           <Heart className="mr-1 h-3 w-3 fill-current" />
           Liked
         </Badge>
