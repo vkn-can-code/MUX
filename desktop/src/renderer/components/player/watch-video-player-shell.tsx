@@ -244,6 +244,17 @@ export function WatchVideoPlayerShell({
     updateShowPlaybackPrefs(showKey, { subtitleOffsetSec: clamped });
   };
 
+  /** Current speed, mirrored from the video for the slider in Settings. */
+  const [speed, setSpeed] = useState(1);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !playUrl) return;
+    const sync = () => setSpeed(video.playbackRate);
+    sync();
+    video.addEventListener("ratechange", sync);
+    return () => video.removeEventListener("ratechange", sync);
+  }, [videoRef, playUrl, streamRevision]);
+
   // Speed and volume are remembered per show: restored when a stream loads,
   // saved whenever they change.
   useEffect(() => {
@@ -298,6 +309,7 @@ export function WatchVideoPlayerShell({
           !autoSkipped.has(s.startSec) &&
           t >= s.startSec &&
           t < s.endSec - 1 &&
+          s.autoSkip &&
           isAutoSkipKind(s.kind, prefsRef.current)
       );
       if (autoTarget) {
@@ -625,7 +637,7 @@ export function WatchVideoPlayerShell({
             </div>
           </div>
         ) : playUrl ? (
-          <div className="relative h-full w-full min-h-0">
+          <div className="oa-watch-shell relative h-full w-full min-h-0">
             <VideoJsReactPlayer
               key={streamRevision}
               videoRef={videoRef}
@@ -1011,6 +1023,13 @@ export function WatchVideoPlayerShell({
                         </Select>
                       </SettingRow>
                     ) : null}
+                    <SpeedSlider
+                      value={speed}
+                      onChange={(rate) => {
+                        const video = videoRef.current;
+                        if (video) video.playbackRate = rate;
+                      }}
+                    />
                     <SettingSwitch
                       label="Skip intros and outros"
                       hint="Saved for all shows."
@@ -1162,6 +1181,63 @@ function SettingRow({ label, children }: { label: string; children: React.ReactN
     <div className="flex items-center justify-between gap-3">
       <span className="text-sm text-white/80">{label}</span>
       {children}
+    </div>
+  );
+}
+
+const SPEED_MIN = 0.25;
+const SPEED_MAX = 2;
+const SPEED_STEP = 0.05;
+/** Marks under the slider; each one is a button that jumps to that speed. */
+const SPEED_MARKS = [0.5, 1, 1.5, 2];
+
+function formatSpeed(rate: number): string {
+  return `${Number(rate.toFixed(2))}x`;
+}
+
+/**
+ * Playback speed as a slider (0.25x to 2x, in 0.05 steps), with quick marks
+ * and the current value. Saved per show by the ratechange listener.
+ */
+function SpeedSlider({ value, onChange }: { value: number; onChange: (rate: number) => void }) {
+  const clamped = Math.min(SPEED_MAX, Math.max(SPEED_MIN, value));
+  const percent = ((clamped - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)) * 100;
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor="oa-speed" className="text-sm text-white/80">
+          Speed
+        </label>
+        <span className="text-sm tabular-nums text-white">{formatSpeed(value)}</span>
+      </div>
+      <input
+        id="oa-speed"
+        type="range"
+        min={SPEED_MIN}
+        max={SPEED_MAX}
+        step={SPEED_STEP}
+        value={clamped}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-valuetext={formatSpeed(value)}
+        className="oa-speed-slider w-full"
+        style={{ ["--fill" as string]: `${percent}%` }}
+      />
+      <div className="relative h-4">
+        {SPEED_MARKS.map((mark) => (
+          <button
+            key={mark}
+            type="button"
+            onClick={() => onChange(mark)}
+            className={cn(
+              "absolute -translate-x-1/2 rounded px-1 text-[11px] tabular-nums transition-colors",
+              Math.abs(value - mark) < 0.001 ? "text-white" : "text-white/45 hover:text-white"
+            )}
+            style={{ left: `${((mark - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)) * 100}%` }}
+          >
+            {formatSpeed(mark)}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

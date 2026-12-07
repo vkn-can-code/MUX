@@ -22,3 +22,33 @@
   max-height: 100%;
   object-fit: contain;
 }
+
+/* The watch page sets speed from a slider in its Settings panel instead. */
+.oa-watch-shell .media-button--playback-rate {
+  display: none;
+}
+
+.oa-speed-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    hsl(var(--volt)) var(--fill, 0%),
+    rgb(255 255 255 / 0.2) var(--fill, 0%)
+  );
+  cursor: pointer;
+}
+.oa-speed-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+}
+.oa-speed-slider:focus-visible {
+  outline: 2px solid hsl(var(--volt));
+  outline-offset: 4px;
+}

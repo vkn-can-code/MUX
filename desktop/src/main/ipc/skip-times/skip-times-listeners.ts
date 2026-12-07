@@ -31,6 +31,14 @@ interface AniSkipResponse {
   results?: AniSkipResult[];
 }
 
+/**
+ * Largest difference (seconds) between the stream and the release the
+ * timestamps were made for, for them to be trusted enough to skip
+ * automatically. A bigger gap usually means extra footage somewhere (a logo,
+ * a cold open, a preview), and if it's at the start every timestamp is off.
+ */
+const AUTO_SKIP_MAX_LENGTH_DIFF_SEC = 3;
+
 /** AniList media id -> MAL id. Cached for the app session; null means "no mapping". */
 const malIdCache = new Map<number, number | null>();
 
@@ -123,9 +131,12 @@ async function fetchSkipTimes(
         lengthSec > 0 && typeof result.episodeLength === "number"
           ? Math.abs(result.episodeLength - lengthSec)
           : Number.POSITIVE_INFINITY;
+      // "mixed" intros and endings play over story scenes: never skipped unasked.
+      const mixed = result.skipType === "mixed-op" || result.skipType === "mixed-ed";
+      const autoSkip = !mixed && lengthDiff <= AUTO_SKIP_MAX_LENGTH_DIFF_SEC;
       const current = best.get(kind);
       if (!current || lengthDiff < current.lengthDiff) {
-        best.set(kind, { segment: { kind, startSec: start, endSec: end }, lengthDiff });
+        best.set(kind, { segment: { kind, startSec: start, endSec: end, autoSkip }, lengthDiff });
       }
     }
     return [...best.values()]
