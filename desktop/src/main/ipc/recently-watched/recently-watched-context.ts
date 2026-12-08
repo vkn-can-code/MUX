@@ -19,10 +19,8 @@ export function exposeRecentlyWatchedContext() {
     upsertSync: (entry: HistoryEntry) => {
       ipcRenderer.sendSync(RECENTLY_WATCHED_UPSERT_SYNC_CHANNEL, entry);
     },
-    read: () =>
-      ipcRenderer.invoke(RECENTLY_WATCHED_READ_CHANNEL) as Promise<HistoryEntry[]>,
-    clear: () =>
-      ipcRenderer.invoke(RECENTLY_WATCHED_CLEAR_CHANNEL) as Promise<void>,
+    read: () => ipcRenderer.invoke(RECENTLY_WATCHED_READ_CHANNEL) as Promise<HistoryEntry[]>,
+    clear: () => ipcRenderer.invoke(RECENTLY_WATCHED_CLEAR_CHANNEL) as Promise<void>,
     remove: (id: string) =>
       ipcRenderer.invoke(RECENTLY_WATCHED_REMOVE_CHANNEL, id) as Promise<void>,
     exportToFile: () =>

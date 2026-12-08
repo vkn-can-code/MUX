@@ -1,28 +1,28 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 import type { SearchFilterDefinition, SearchFilterValues } from "@/shared/search-filters";
+import type { StreamProviderName } from "@/shared/stream-providers";
 import {
   Episode,
   ResolveShowOnProviderInput,
   ResolvedProviderShow,
   ShowSearchResult,
 } from "@/shared/types";
-import type { StreamProviderName } from "@/shared/stream-providers";
 
 import {
-  STREAM_PROVIDER_RESOLVE_SHOW_CHANNEL,
   STREAM_PROVIDER_ACTIVE_GET_CHANNEL,
   STREAM_PROVIDER_ACTIVE_SET_CHANNEL,
+  STREAM_PROVIDER_CANCEL_TRANSCODE_CHANNEL,
   STREAM_PROVIDER_EPISODES_CHANNEL,
   STREAM_PROVIDER_PREPARE_TRANSCODE_CHANNEL,
-  STREAM_PROVIDER_CANCEL_TRANSCODE_CHANNEL,
   STREAM_PROVIDER_RECENT_UPLOADS_CHANNEL,
+  STREAM_PROVIDER_RESOLVE_SHOW_CHANNEL,
   STREAM_PROVIDER_SEARCH_CHANNEL,
   STREAM_PROVIDER_SEARCH_FILTERS_CHANNEL,
   STREAM_PROVIDER_SHOW_DETAILS_CHANNEL,
   STREAM_PROVIDER_STREAM_PROXY_BASE_CHANNEL,
-  STREAM_PROVIDER_TRANSCODE_PROGRESS_CHANNEL,
   STREAM_PROVIDER_STREAM_URL_CHANNEL,
+  STREAM_PROVIDER_TRANSCODE_PROGRESS_CHANNEL,
 } from "./stream-provider-channels";
 
 export interface StreamUrlResult {
@@ -61,11 +61,9 @@ export function exposeStreamProviderContext() {
         provider
       ) as Promise<StreamProviderName>,
     search: (query: string, filters?: SearchFilterValues) =>
-      ipcRenderer.invoke(
-        STREAM_PROVIDER_SEARCH_CHANNEL,
-        query,
-        filters
-      ) as Promise<ShowSearchResult[]>,
+      ipcRenderer.invoke(STREAM_PROVIDER_SEARCH_CHANNEL, query, filters) as Promise<
+        ShowSearchResult[]
+      >,
     resolveShow: (providerName: StreamProviderName, input: ResolveShowOnProviderInput) =>
       ipcRenderer.invoke(
         STREAM_PROVIDER_RESOLVE_SHOW_CHANNEL,
@@ -73,9 +71,9 @@ export function exposeStreamProviderContext() {
         input
       ) as Promise<ResolvedProviderShow | null>,
     getSearchFilters: () =>
-      ipcRenderer.invoke(
-        STREAM_PROVIDER_SEARCH_FILTERS_CHANNEL
-      ) as Promise<SearchFilterDefinition[]>,
+      ipcRenderer.invoke(STREAM_PROVIDER_SEARCH_FILTERS_CHANNEL) as Promise<
+        SearchFilterDefinition[]
+      >,
     getEpisodes: (providerId: string, mode?: "sub" | "dub", providerName?: StreamProviderName) =>
       ipcRenderer.invoke(
         STREAM_PROVIDER_EPISODES_CHANNEL,
@@ -100,11 +98,7 @@ export function exposeStreamProviderContext() {
       ) as Promise<StreamUrlResult>,
     getStreamProxyBaseUrl: () =>
       ipcRenderer.invoke(STREAM_PROVIDER_STREAM_PROXY_BASE_CHANNEL) as Promise<string>,
-    prepareTranscodedStream: (
-      targetUrl: string,
-      referer: string | null,
-      variant?: string | null
-    ) =>
+    prepareTranscodedStream: (targetUrl: string, referer: string | null, variant?: string | null) =>
       ipcRenderer.invoke(
         STREAM_PROVIDER_PREPARE_TRANSCODE_CHANNEL as string,
         targetUrl,

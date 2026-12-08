@@ -2,6 +2,8 @@ import type { AniListMediaPageResult, AniListMediaPageVariables } from "@/shared
 
 import { fetchAniListMediaPage } from "./anilist-media-page";
 
-export async function searchAniListMedia(variables: AniListMediaPageVariables): Promise<AniListMediaPageResult> {
+export async function searchAniListMedia(
+  variables: AniListMediaPageVariables
+): Promise<AniListMediaPageResult> {
   return fetchAniListMediaPage(variables);
 }

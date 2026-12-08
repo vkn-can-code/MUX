@@ -1,18 +1,10 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { BrowserWindow, app, ipcMain } from "electron";
 import { platform as nodePlatform } from "node:os";
 
 import { openLogsDirectory } from "@/main/logger";
+import { getNewEpisodeAlertsEnabled, setNewEpisodeAlertsEnabled } from "@/main/new-episode-alerts";
 import { isOfflineMode, setOfflineMode } from "@/main/offline-mode";
-import {
-  checkForUpdates,
-  downloadUpdate,
-  getUpdaterState,
-  installUpdate,
-} from "@/main/updater";
-import {
-  getNewEpisodeAlertsEnabled,
-  setNewEpisodeAlertsEnabled,
-} from "@/main/new-episode-alerts";
+import { checkForUpdates, downloadUpdate, getUpdaterState, installUpdate } from "@/main/updater";
 
 import {
   APP_CHECK_FOR_UPDATE_CHANNEL,
@@ -23,20 +15,17 @@ import {
   APP_OS_CHANNEL,
   APP_PROCESS_METRICS_CHANNEL,
   APP_SET_NEW_EPISODE_ALERTS_CHANNEL,
+  APP_VERSION_CHANNEL,
   OFFLINE_MODE_GET_CHANNEL,
   OFFLINE_MODE_SET_CHANNEL,
   UPDATER_CHECK_CHANNEL,
   UPDATER_DOWNLOAD_CHANNEL,
   UPDATER_GET_STATE_CHANNEL,
   UPDATER_INSTALL_CHANNEL,
-  APP_VERSION_CHANNEL,
 } from "./app-channels";
 import { checkGitHubReleaseVsCurrent } from "./check-for-update";
 import { listGitHubIssues } from "./list-github-issues";
-import {
-  listPinnedGitHubIssues,
-  prefetchPinnedGitHubIssues,
-} from "./list-pinned-github-issues";
+import { listPinnedGitHubIssues, prefetchPinnedGitHubIssues } from "./list-pinned-github-issues";
 
 export function addAppEventListeners() {
   ipcMain.handle(APP_VERSION_CHANNEL, () => app.getVersion());
@@ -77,7 +66,9 @@ export function addAppEventListeners() {
     }));
   });
   ipcMain.handle(OFFLINE_MODE_GET_CHANNEL, () => isOfflineMode());
-  ipcMain.handle(OFFLINE_MODE_SET_CHANNEL, (_e, enabled: unknown) => setOfflineMode(enabled === true));
+  ipcMain.handle(OFFLINE_MODE_SET_CHANNEL, (_e, enabled: unknown) =>
+    setOfflineMode(enabled === true)
+  );
   ipcMain.handle(UPDATER_GET_STATE_CHANNEL, () => getUpdaterState());
   ipcMain.handle(UPDATER_CHECK_CHANNEL, () => checkForUpdates());
   ipcMain.handle(UPDATER_DOWNLOAD_CHANNEL, () => downloadUpdate());

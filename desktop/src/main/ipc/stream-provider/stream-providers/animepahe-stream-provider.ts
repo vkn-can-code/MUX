@@ -266,7 +266,11 @@ export class AnimePaheStreamProvider implements StreamProvider {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         errors.push(`source[${index}] ${message}`);
-        this.log("stream:source-failed", { sourceIndex: index, source: source.url, error: message });
+        this.log("stream:source-failed", {
+          sourceIndex: index,
+          source: source.url,
+          error: message,
+        });
       }
     }
 
@@ -380,7 +384,8 @@ export class AnimePaheStreamProvider implements StreamProvider {
       if (existing) {
         if (existing.fansub == null && next.fansub != null) existing.fansub = next.fansub;
         if (existing.audio == null && next.audio != null) existing.audio = next.audio;
-        if (existing.resolution == null && next.resolution != null) existing.resolution = next.resolution;
+        if (existing.resolution == null && next.resolution != null)
+          existing.resolution = next.resolution;
         return;
       }
       byUrl.set(next.url, { ...next, originalIndex: byUrl.size });

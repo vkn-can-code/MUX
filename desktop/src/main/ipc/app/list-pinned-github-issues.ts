@@ -96,8 +96,7 @@ function parsePinnedIssueNode(raw: unknown): GithubIssue | null {
 
   const createdAt =
     typeof issueRaw.createdAt === "string" ? issueRaw.createdAt : new Date(0).toISOString();
-  const updatedAt =
-    typeof issueRaw.updatedAt === "string" ? issueRaw.updatedAt : createdAt;
+  const updatedAt = typeof issueRaw.updatedAt === "string" ? issueRaw.updatedAt : createdAt;
   const comments =
     typeof issueRaw.totalCommentsCount === "number"
       ? issueRaw.totalCommentsCount

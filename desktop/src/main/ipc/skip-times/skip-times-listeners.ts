@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 
-import type { SkipTimeKind, SkipTimesInput, SkipTimeSegment } from "@/shared/skip-times-types";
+import type { SkipTimeKind, SkipTimeSegment, SkipTimesInput } from "@/shared/skip-times-types";
 
 import { postAniListGraphql } from "../anilist/anilist-api";
 import { SKIP_TIMES_GET_CHANNEL } from "./skip-times-channels";
@@ -139,9 +139,7 @@ async function fetchSkipTimes(
         best.set(kind, { segment: { kind, startSec: start, endSec: end, autoSkip }, lengthDiff });
       }
     }
-    return [...best.values()]
-      .map((b) => b.segment)
-      .sort((a, b) => a.startSec - b.startSec);
+    return [...best.values()].map((b) => b.segment).sort((a, b) => a.startSec - b.startSec);
   } catch {
     return [];
   }

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 
-import type { SkipTimesInput, SkipTimeSegment } from "@/shared/skip-times-types";
+import type { SkipTimeSegment, SkipTimesInput } from "@/shared/skip-times-types";
 
 import { SKIP_TIMES_GET_CHANNEL } from "./skip-times-channels";
 

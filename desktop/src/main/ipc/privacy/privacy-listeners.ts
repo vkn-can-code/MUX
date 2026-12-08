@@ -1,9 +1,6 @@
 import { ipcMain } from "electron";
 
-import {
-  PRIVACY_INCOGNITO_GET_CHANNEL,
-  PRIVACY_INCOGNITO_SET_CHANNEL,
-} from "./privacy-channels";
+import { PRIVACY_INCOGNITO_GET_CHANNEL, PRIVACY_INCOGNITO_SET_CHANNEL } from "./privacy-channels";
 import { isIncognitoEnabled, setIncognitoEnabled } from "./privacy-store";
 
 export function addPrivacyListeners() {

@@ -1,26 +1,19 @@
+import { getElectronUserAgent } from "@/main/electron-user-agent";
 import type {
   StreamUpstreamFetchContext,
   StreamUpstreamHandler,
   StreamUpstreamMatchContext,
 } from "@/main/stream-proxy-upstream";
-import { getElectronUserAgent } from "@/main/electron-user-agent";
 import { isHlsPlaylistUrl } from "@/shared/utils/hls-url";
 
-import {
-  FLIXCLOUD_REFERER,
-  isFlixcloudHost,
-  isReanimeCdnUrl,
-} from "./constants";
+import { FLIXCLOUD_REFERER, isFlixcloudHost, isReanimeCdnUrl } from "./constants";
 import {
   ensureFlixcloudBrowserReady,
   fetchFlixcloudViaBrowser,
   warmFlixcloudCdnOrigin,
 } from "./flixcloud-browser-upstream";
 import { curlFetchFlixcloud } from "./flixcloud-curl-fetch";
-import {
-  decryptFlixcloudPlaylistBody,
-  getFlixcloudPlaylistKey,
-} from "./flixcloud-playlist-crypto";
+import { decryptFlixcloudPlaylistBody, getFlixcloudPlaylistKey } from "./flixcloud-playlist-crypto";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 const PLAYLIST_CACHE_TTL_MS = 2 * 60 * 1000;
@@ -57,7 +50,11 @@ function normalizeReanimeReferer(targetUrl: string, referer: string | null): str
 }
 
 function looksLikeHtml(bytes: Buffer): boolean {
-  const head = bytes.subarray(0, Math.min(96, bytes.length)).toString("utf8").trimStart().toLowerCase();
+  const head = bytes
+    .subarray(0, Math.min(96, bytes.length))
+    .toString("utf8")
+    .trimStart()
+    .toLowerCase();
   return head.startsWith("<!doctype") || head.startsWith("<html") || head.includes("just a moment");
 }
 
@@ -238,11 +235,7 @@ async function fetchViaBrowser(
       bytes
     );
   }
-  return toResponse(
-    response.status,
-    Object.fromEntries(response.headers.entries()),
-    bytes
-  );
+  return toResponse(response.status, Object.fromEntries(response.headers.entries()), bytes);
 }
 
 /**

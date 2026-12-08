@@ -29,9 +29,7 @@ function parseIssue(raw: unknown): GithubIssue | null {
   if (typeof o.created_at !== "string" || typeof o.updated_at !== "string") return null;
 
   const user =
-    typeof o.user === "object" && o.user !== null
-      ? (o.user as Record<string, unknown>)
-      : null;
+    typeof o.user === "object" && o.user !== null ? (o.user as Record<string, unknown>) : null;
   const userLogin = user && typeof user.login === "string" ? user.login : null;
 
   const labelsRaw = Array.isArray(o.labels) ? o.labels : [];

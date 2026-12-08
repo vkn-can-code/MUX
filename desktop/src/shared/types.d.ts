@@ -1,13 +1,9 @@
 import { AppUpdateCheckResult, UpdaterState } from "./app-update-types";
 import type { DownloadContext } from "./download-types";
 import type { GithubIssuesListResult } from "./github-issues-types";
-import type {
-  AppNotification,
-  FollowedShow,
-  NotificationSettings,
-} from "./notification-types";
-import type { SkipTimesInput, SkipTimeSegment } from "./skip-times-types";
+import type { AppNotification, FollowedShow, NotificationSettings } from "./notification-types";
 import type { SearchFilterDefinition, SearchFilterValues } from "./search-filters";
+import type { SkipTimeSegment, SkipTimesInput } from "./skip-times-types";
 
 interface ThemeContext {
   toggle: () => Promise<boolean>;
@@ -497,10 +493,7 @@ export interface AniListContext {
   openPinAuthPage: () => Promise<void>;
   submitManualToken: (token: string) => Promise<{ ok: true } | { ok: false; error: string }>;
 
-  getMediaList: (
-    status: AniListMediaListStatus,
-    page?: number
-  ) => Promise<AniListListPageResult>;
+  getMediaList: (status: AniListMediaListStatus, page?: number) => Promise<AniListListPageResult>;
   getFavourites: (page?: number) => Promise<AniListFavouritesPageResult>;
   saveListEntry: (input: AniListSaveListEntryInput) => Promise<AniListListEntry>;
   deleteListEntry: (listEntryId: number) => Promise<void>;

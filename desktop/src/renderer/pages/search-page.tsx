@@ -27,9 +27,9 @@ import { useDebouncedValue } from "@/renderer/hooks/use-debounced-value";
 import { useWelcomeSearch } from "@/renderer/hooks/use-welcome-search";
 import {
   SEARCH_FILTER_ANY_VALUE,
-  defaultSearchFilterValues,
   type SearchFilterDefinition,
   type SearchFilterValues,
+  defaultSearchFilterValues,
 } from "@/shared/search-filters";
 import { ShowSearchResult } from "@/shared/types";
 
@@ -124,10 +124,7 @@ function filterIcon(key: string): React.ReactNode {
   }
 }
 
-function filterTriggerLabel(
-  def: SearchFilterDefinition,
-  value: string | undefined
-): string {
+function filterTriggerLabel(def: SearchFilterDefinition, value: string | undefined): string {
   const selected = value ?? def.defaultValue ?? SEARCH_FILTER_ANY_VALUE;
   if (!def.required && selected === SEARCH_FILTER_ANY_VALUE) {
     return def.allLabel;

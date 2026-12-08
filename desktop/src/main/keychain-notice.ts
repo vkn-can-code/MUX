@@ -1,7 +1,6 @@
 import { app, dialog } from "electron";
 import { existsSync } from "node:fs";
 import path from "node:path";
-
 import { lt, valid } from "semver";
 
 import { appStore } from "@/main/store";

@@ -10,7 +10,9 @@ export type ShowDetailsSummary = { name: string; thumbnail: string | null };
 /**
  * Fetches `getShowDetails` for each item and merges `thumbnail` into a map keyed by AniList `id`.
  */
-export async function mergeShowThumbnailsFromShowDetails<T extends { id: string; providerId: string }>(
+export async function mergeShowThumbnailsFromShowDetails<
+  T extends { id: string; providerId: string },
+>(
   toFetch: T[],
   concurrency: number,
   setMap: Dispatch<SetStateAction<Record<string, string | null>>>,
@@ -27,9 +29,7 @@ export async function mergeShowThumbnailsFromShowDetails<T extends { id: string;
       );
     } catch {
       if (cancelled()) return;
-      setMap((prev) =>
-        prev[anime.id] !== undefined ? prev : { ...prev, [anime.id]: null }
-      );
+      setMap((prev) => (prev[anime.id] !== undefined ? prev : { ...prev, [anime.id]: null }));
     }
   });
 }
@@ -60,9 +60,7 @@ export async function mergeShowDetailsByid(
     } catch {
       if (cancelled()) return;
       setDetails((prev) =>
-        prev[id] !== undefined
-          ? prev
-          : { ...prev, [id]: { name: id, thumbnail: null } }
+        prev[id] !== undefined ? prev : { ...prev, [id]: { name: id, thumbnail: null } }
       );
     }
   });

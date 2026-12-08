@@ -15,8 +15,8 @@ import {
   ANILIST_ADD_TO_LIST_OPTIONS,
   ANILIST_LIST_STATUS_LABELS,
 } from "@/renderer/lib/anilist-helpers";
-import type { AniListMediaListStatus } from "@/shared/types";
 import { cn } from "@/renderer/lib/utils";
+import type { AniListMediaListStatus } from "@/shared/types";
 
 interface AniListListControlsProps {
   mediaId: number;

@@ -194,11 +194,7 @@ export class SenshiStreamProvider implements StreamProvider {
     console.info(`[senshi-provider] ${event}${suffix}`);
   }
 
-  private async requestJson<T>(
-    method: "GET" | "POST",
-    path: string,
-    body?: unknown
-  ): Promise<T> {
+  private async requestJson<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
     const startedAt = Date.now();
     const url = `${API}${path.startsWith("/") ? path : `/${path}`}`;
     this.log("api:start", { method, path });
@@ -304,8 +300,7 @@ export class SenshiStreamProvider implements StreamProvider {
       const providerId = String(malId);
       const anilistId = anilistByMal.get(malId);
       const anime = row.anime;
-      const titleEnglish =
-        anime?.title_english?.trim() || anime?.title?.trim() || providerId;
+      const titleEnglish = anime?.title_english?.trim() || anime?.title?.trim() || providerId;
       const titleRomanji = anime?.title?.trim() || undefined;
 
       return {

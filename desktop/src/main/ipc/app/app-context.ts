@@ -13,13 +13,13 @@ import {
   APP_OS_CHANNEL,
   APP_PROCESS_METRICS_CHANNEL,
   APP_SET_NEW_EPISODE_ALERTS_CHANNEL,
+  APP_VERSION_CHANNEL,
   OFFLINE_MODE_GET_CHANNEL,
   OFFLINE_MODE_SET_CHANNEL,
   UPDATER_CHECK_CHANNEL,
   UPDATER_DOWNLOAD_CHANNEL,
   UPDATER_GET_STATE_CHANNEL,
   UPDATER_INSTALL_CHANNEL,
-  APP_VERSION_CHANNEL,
 } from "./app-channels";
 
 export function exposeAppContext() {
@@ -28,8 +28,7 @@ export function exposeAppContext() {
     os: () => ipcRenderer.invoke(APP_OS_CHANNEL) as Promise<string>,
     checkForUpdate: () =>
       ipcRenderer.invoke(APP_CHECK_FOR_UPDATE_CHANNEL) as Promise<AppUpdateCheckResult>,
-    openLogsDirectory: () =>
-      ipcRenderer.invoke(APP_OPEN_LOGS_DIRECTORY_CHANNEL) as Promise<void>,
+    openLogsDirectory: () => ipcRenderer.invoke(APP_OPEN_LOGS_DIRECTORY_CHANNEL) as Promise<void>,
     listGithubIssues: () =>
       ipcRenderer.invoke(APP_LIST_GITHUB_ISSUES_CHANNEL) as Promise<GithubIssuesListResult>,
     listPinnedGithubIssues: () =>

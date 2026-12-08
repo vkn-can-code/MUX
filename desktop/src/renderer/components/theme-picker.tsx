@@ -1,7 +1,8 @@
-import { getCurrentTheme, setTheme } from "@/renderer/helpers/theme/theme-helper";
-import { Theme } from "@/shared/types/theme";
 import { Check, ChevronsUpDown, Palette } from "lucide-react";
 import React, { useEffect, useState } from "react";
+
+import { getCurrentTheme, setTheme } from "@/renderer/helpers/theme/theme-helper";
+import { Theme } from "@/shared/types/theme";
 
 import { AVAILABLE_THEMES } from "../helpers/theme/themes";
 import { cn } from "../lib/utils";

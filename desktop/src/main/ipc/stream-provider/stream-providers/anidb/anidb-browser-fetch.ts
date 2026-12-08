@@ -216,15 +216,16 @@ export async function fetchAnidbText(
       throw new Error("anidb.app still blocked by Cloudflare");
     }
 
-    log("fetch:done", { url: url.slice(0, 120), status: result.status, ms: Date.now() - startedAt });
+    log("fetch:done", {
+      url: url.slice(0, 120),
+      status: result.status,
+      ms: Date.now() - startedAt,
+    });
     return result.text;
   });
 }
 
-export async function fetchAnidbJson<T>(
-  url: string,
-  headers?: Record<string, string>
-): Promise<T> {
+export async function fetchAnidbJson<T>(url: string, headers?: Record<string, string>): Promise<T> {
   const text = await fetchAnidbText(url, {
     Accept: "application/json, text/plain, */*",
     ...headers,

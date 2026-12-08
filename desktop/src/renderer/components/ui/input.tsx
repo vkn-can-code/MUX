@@ -1,5 +1,6 @@
-import { cn } from "@/renderer/lib/utils";
 import * as React from "react";
+
+import { cn } from "@/renderer/lib/utils";
 
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
   ({ className, type, ...props }, ref) => {

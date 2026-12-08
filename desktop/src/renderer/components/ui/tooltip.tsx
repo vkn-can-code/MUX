@@ -1,6 +1,7 @@
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { cn } from "@/renderer/lib/utils";
 import * as React from "react";
+
+import { cn } from "@/renderer/lib/utils";
 
 const TooltipProvider = TooltipPrimitive.Provider;
 

@@ -104,8 +104,7 @@ function extractAnilistId(item: {
     return String(mapped);
   }
 
-  const posterUrl =
-    item.posterImage?.large ?? item.posterImage?.medium ?? item.posterImage?.small;
+  const posterUrl = item.posterImage?.large ?? item.posterImage?.medium ?? item.posterImage?.small;
   if (!posterUrl) return null;
   const match = posterUrl.match(/\/bx(\d+)-/i);
   return match?.[1] ?? null;
@@ -331,11 +330,7 @@ export class AnimeParadiseStreamProvider implements StreamProvider {
     return { url, referer: REFERER };
   }
 
-  async getRecentUploads(
-    page: number,
-    limit = 12,
-    mode: StreamMode = "sub"
-  ): Promise<Episode[]> {
+  async getRecentUploads(page: number, limit = 12, mode: StreamMode = "sub"): Promise<Episode[]> {
     const startedAt = Date.now();
     const safePage = Math.max(1, page);
     const safeLimit = Math.max(1, limit);
@@ -346,13 +341,10 @@ export class AnimeParadiseStreamProvider implements StreamProvider {
       return [];
     }
 
-    const json = await this.apiGet<AnimeParadiseApiResponse<AnimeParadiseSearchItem[]>>(
-      "/search",
-      {
-        limit: String(safeLimit),
-        page: String(safePage),
-      }
-    );
+    const json = await this.apiGet<AnimeParadiseApiResponse<AnimeParadiseSearchItem[]>>("/search", {
+      limit: String(safeLimit),
+      page: String(safePage),
+    });
     const rows = Array.isArray(json.data) ? json.data : [];
     const episodes = rows.map((item) => mapSearchItemToEpisode(item, mode));
     this.log("recent:done", {
@@ -397,13 +389,10 @@ export class AnimeParadiseStreamProvider implements StreamProvider {
       return results;
     }
 
-    const json = await this.apiGet<AnimeParadiseApiResponse<AnimeParadiseSearchItem[]>>(
-      "/search",
-      {
-        q: trimmed,
-        limit: String(SEARCH_LIMIT),
-      }
-    );
+    const json = await this.apiGet<AnimeParadiseApiResponse<AnimeParadiseSearchItem[]>>("/search", {
+      q: trimmed,
+      limit: String(SEARCH_LIMIT),
+    });
     const rows = Array.isArray(json.data) ? json.data : [];
     const results = rows
       .map((item) => mapSearchItemToShowSearchResult(item))
@@ -427,9 +416,7 @@ export class AnimeParadiseStreamProvider implements StreamProvider {
       .map((item) => asNumber(item.number))
       .filter((value): value is number => value !== null);
 
-    const list = [...new Set(numbers)]
-      .sort((a, b) => a - b)
-      .map(String);
+    const list = [...new Set(numbers)].sort((a, b) => a - b).map(String);
     this.log("episodes-list:done", {
       providerId,
       count: list.length,

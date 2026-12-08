@@ -1,13 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import {
-  Captions,
-  LayoutGrid,
-  List,
-  Loader2,
-  Mic,
-  Play,
-  Search,
-} from "lucide-react";
+import { Captions, LayoutGrid, List, Loader2, Mic, Play, Search } from "lucide-react";
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { Badge } from "@/renderer/components/ui/badge";

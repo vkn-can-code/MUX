@@ -1,27 +1,27 @@
 import { ipcMain } from "electron";
 
 import { getEpisodesList, getShowDetails } from "@/main/ipc/stream-provider/stream-provider-search";
-import { registerStreamUpstreamHandler } from "@/main/stream-proxy-upstream";
 import { appStore } from "@/main/store";
-import type { SearchFilterValues } from "@/shared/search-filters";
-import type { ResolveShowOnProviderInput } from "@/shared/types";
-import { resolveEnabledStreamProvider } from "@/shared/stream-providers";
 import {
   buildLocalProxyInputUrl,
+  cancelTranscodedStream,
   getStreamProxyBaseUrl,
   getTranscodeProgress,
   prepareTranscodedStream,
-  cancelTranscodedStream,
 } from "@/main/stream-proxy";
+import { registerStreamUpstreamHandler } from "@/main/stream-proxy-upstream";
+import type { SearchFilterValues } from "@/shared/search-filters";
+import { resolveEnabledStreamProvider } from "@/shared/stream-providers";
+import type { ResolveShowOnProviderInput } from "@/shared/types";
 
 import {
-  STREAM_PROVIDER_RESOLVE_SHOW_CHANNEL,
   STREAM_PROVIDER_ACTIVE_GET_CHANNEL,
   STREAM_PROVIDER_ACTIVE_SET_CHANNEL,
+  STREAM_PROVIDER_CANCEL_TRANSCODE_CHANNEL,
   STREAM_PROVIDER_EPISODES_CHANNEL,
   STREAM_PROVIDER_PREPARE_TRANSCODE_CHANNEL,
-  STREAM_PROVIDER_CANCEL_TRANSCODE_CHANNEL,
   STREAM_PROVIDER_RECENT_UPLOADS_CHANNEL,
+  STREAM_PROVIDER_RESOLVE_SHOW_CHANNEL,
   STREAM_PROVIDER_SEARCH_CHANNEL,
   STREAM_PROVIDER_SEARCH_FILTERS_CHANNEL,
   STREAM_PROVIDER_SHOW_DETAILS_CHANNEL,

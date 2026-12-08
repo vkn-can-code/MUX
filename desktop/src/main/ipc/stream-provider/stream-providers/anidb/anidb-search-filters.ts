@@ -5,10 +5,7 @@
  * Example:
  * https://anidb.app/browse?q=&type=TV&status=Currently+Airing&season=summer&year=2026&genres=1&sort=order_top_airing
  */
-import {
-  SEARCH_FILTER_ANY_VALUE,
-  type SearchFilterDefinition,
-} from "@/shared/search-filters";
+import { SEARCH_FILTER_ANY_VALUE, type SearchFilterDefinition } from "@/shared/search-filters";
 
 /** Genre ids from https://anidb.app/genres (update if the site renumbers). */
 const ANIDB_GENRES: Array<{ label: string; value: string }> = [

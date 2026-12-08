@@ -4,9 +4,9 @@
  * @see https://github.com/sdaqo/anipy-cli (anidbapp_provider.py)
  */
 import {
-  compactSearchFilters,
   type SearchFilterDefinition,
   type SearchFilterValues,
+  compactSearchFilters,
 } from "@/shared/search-filters";
 import { Episode, ShowSearchResult } from "@/shared/types";
 import {
@@ -21,11 +21,7 @@ import {
   StreamQualityOption,
   StreamUrlResult,
 } from "../stream-provider";
-import {
-  fetchAnidbCdnText,
-  fetchAnidbJson,
-  fetchAnidbText,
-} from "./anidb-browser-fetch";
+import { fetchAnidbCdnText, fetchAnidbJson, fetchAnidbText } from "./anidb-browser-fetch";
 import { resolveAnidbSearchFilters } from "./anidb-search-filters";
 import { ANIDB_BASE, ANIDB_REFERER, anidbNumericId } from "./constants";
 
@@ -33,8 +29,7 @@ const SEARCH_LIMIT = 36;
 const IS_DEV = process.env.NODE_ENV !== "production";
 
 /** Same pattern as anipy-cli AniDBAppProvider.HLS_RE */
-const HLS_RE =
-  /(?:file\s*:\s*|source\s*=\s*)["']([^"']+\.m3u8(?:\?[^"']*)?)["']/gi;
+const HLS_RE = /(?:file\s*:\s*|source\s*=\s*)["']([^"']+\.m3u8(?:\?[^"']*)?)["']/gi;
 
 interface AnidbEpisodeRow {
   id?: number;
@@ -92,8 +87,7 @@ function parseCardScore(cardHtml: string): number | undefined {
   const badgeMatch =
     /class="[^"]*badge-gray[^"]*"[^>]*>[\s\S]*?<\/svg>\s*(\d+(?:\.\d+)?)\s*<\/span>/i.exec(
       cardHtml
-    ) ??
-    /text-yellow-400[\s\S]*?<\/svg>\s*(\d+(?:\.\d+)?)/i.exec(cardHtml);
+    ) ?? /text-yellow-400[\s\S]*?<\/svg>\s*(\d+(?:\.\d+)?)/i.exec(cardHtml);
   if (!badgeMatch?.[1]) return undefined;
   const score = Number(badgeMatch[1]);
   return Number.isFinite(score) ? score : undefined;
@@ -107,8 +101,7 @@ function parseSearchHits(html: string): AnidbSearchHit[] {
   const hits: AnidbSearchHit[] = [];
   const seen = new Set<string>();
 
-  const cardRe =
-    /<a\b[^>]*class="[^"]*anime-card[^"]*"[^>]*>[\s\S]*?<\/a>/gi;
+  const cardRe = /<a\b[^>]*class="[^"]*anime-card[^"]*"[^>]*>[\s\S]*?<\/a>/gi;
   for (const cardMatch of html.matchAll(cardRe)) {
     const card = cardMatch[0] ?? "";
     const href =
@@ -122,16 +115,12 @@ function parseSearchHits(html: string): AnidbSearchHit[] {
     const providerId = slugMatch[2];
     if (seen.has(providerId)) continue;
 
-    const titleAttr =
-      /\btitle="([^"]+)"/i.exec(card)?.[1] ??
-      /\btitle='([^']+)'/i.exec(card)?.[1];
+    const titleAttr = /\btitle="([^"]+)"/i.exec(card)?.[1] ?? /\btitle='([^']+)'/i.exec(card)?.[1];
     const imgAlt =
       /<img\b[^>]*\balt="([^"]+)"/i.exec(card)?.[1] ??
       /<img\b[^>]*\balt='([^']+)'/i.exec(card)?.[1];
     const pText = /<p\b[^>]*>([^<]+)<\/p>/i.exec(card)?.[1];
-    const title = decodeHtmlEntities(
-      (titleAttr ?? imgAlt ?? pText ?? providerId).trim()
-    );
+    const title = decodeHtmlEntities((titleAttr ?? imgAlt ?? pText ?? providerId).trim());
     if (!title) continue;
 
     const imgSrc =
@@ -150,8 +139,7 @@ function parseSearchHits(html: string): AnidbSearchHit[] {
 
   // Fallback: looser title/href scrape (ani-cli style) if cards weren't found.
   if (hits.length === 0) {
-    const looseRe =
-      /\/anime\/([a-z0-9-]+-(\d+))"[^>]*title="([^"]+)"/gi;
+    const looseRe = /\/anime\/([a-z0-9-]+-(\d+))"[^>]*title="([^"]+)"/gi;
     for (const match of html.matchAll(looseRe)) {
       const slug = match[1];
       const providerId = match[2];
@@ -181,9 +169,7 @@ function extractMeta(html: string, property: string): string | null {
 }
 
 function extractTitleFromHtml(html: string): string | null {
-  const h1 = /<h1\b[^>]*class="[^"]*leading-tight[^"]*"[^>]*>([^<]+)<\/h1>/i.exec(
-    html
-  );
+  const h1 = /<h1\b[^>]*class="[^"]*leading-tight[^"]*"[^>]*>([^<]+)<\/h1>/i.exec(html);
   if (h1?.[1]) return decodeHtmlEntities(h1[1].trim());
 
   const og = extractMeta(html, "og:title");
@@ -193,15 +179,15 @@ function extractTitleFromHtml(html: string): string | null {
   const titleMatch = /<title[^>]*>([^<]+)<\/title>/i.exec(html);
   if (!titleMatch?.[1]) return null;
   return (
-    decodeHtmlEntities(titleMatch[1]).replace(/\s*[|\u2013\u2014-].*$/u, "").trim() ||
-    null
+    decodeHtmlEntities(titleMatch[1])
+      .replace(/\s*[|\u2013\u2014-].*$/u, "")
+      .trim() || null
   );
 }
 
 function extractDescriptionFromHtml(html: string): string | null {
-  const synopsis = /<p\b[^>]*class="[^"]*text-sm text-faint leading-relaxed[^"]*"[^>]*>([^<]+)<\/p>/i.exec(
-    html
-  );
+  const synopsis =
+    /<p\b[^>]*class="[^"]*text-sm text-faint leading-relaxed[^"]*"[^>]*>([^<]+)<\/p>/i.exec(html);
   if (synopsis?.[1]) return decodeHtmlEntities(synopsis[1].trim());
   return extractMeta(html, "og:description") ?? extractMeta(html, "description");
 }
@@ -268,9 +254,7 @@ async function mapWithConcurrency<T, R>(
     }
   }
 
-  const runners = Array.from({ length: Math.min(concurrency, items.length) }, () =>
-    run()
-  );
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, () => run());
   await Promise.all(runners);
   return results;
 }
@@ -322,11 +306,7 @@ export class AnidbStreamProvider implements StreamProvider {
       `${ANIDB_BASE}/api/frontend/anime/${encodeURIComponent(numericId)}/episodes`
     );
 
-    const rows = Array.isArray(json)
-      ? json
-      : Array.isArray(json.episodes)
-        ? json.episodes
-        : [];
+    const rows = Array.isArray(json) ? json : Array.isArray(json.episodes) ? json.episodes : [];
 
     const episodes = rows.filter(
       (row) => typeof row.id === "number" && typeof row.number === "number"
@@ -344,15 +324,10 @@ export class AnidbStreamProvider implements StreamProvider {
     return episodes;
   }
 
-  private async resolveEpisodeId(
-    providerId: string,
-    episodeNumber: number
-  ): Promise<number> {
+  private async resolveEpisodeId(providerId: string, episodeNumber: number): Promise<number> {
     const episodes = await this.fetchEpisodes(providerId);
     const match = episodes.find(
-      (row) =>
-        typeof row.number === "number" &&
-        episodeNumbersEqual(row.number, episodeNumber)
+      (row) => typeof row.number === "number" && episodeNumbersEqual(row.number, episodeNumber)
     );
     if (match?.id == null) {
       throw new Error(`AniDB episode ${episodeNumber} not found for ${providerId}`);
@@ -418,11 +393,7 @@ export class AnidbStreamProvider implements StreamProvider {
     return results;
   }
 
-  async getRecentUploads(
-    page: number,
-    limit = 12,
-    mode: StreamMode = "sub"
-  ): Promise<Episode[]> {
+  async getRecentUploads(page: number, limit = 12, mode: StreamMode = "sub"): Promise<Episode[]> {
     const startedAt = Date.now();
     const safePage = Math.max(1, page);
     const safeLimit = Math.max(1, limit);

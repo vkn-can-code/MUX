@@ -3,8 +3,8 @@
  * Decrypts flixcloud.cc embed pages to a playable HLS URL.
  */
 import { createDecipheriv, createHash, pbkdf2Sync } from "crypto";
-import vm from "node:vm";
 import { net } from "electron";
+import vm from "node:vm";
 
 import { getElectronUserAgent } from "@/main/electron-user-agent";
 

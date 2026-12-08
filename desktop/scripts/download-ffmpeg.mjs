@@ -100,7 +100,9 @@ async function download(url, destPath) {
 async function main() {
   const archs = targetArchs();
   if (archs.length === 0) {
-    throw new Error(`No pinned ffmpeg build for ${process.platform}-${process.env.MUX_TARGET_ARCH || process.arch}.`);
+    throw new Error(
+      `No pinned ffmpeg build for ${process.platform}-${process.env.MUX_TARGET_ARCH || process.arch}.`
+    );
   }
   for (const [i, arch] of archs.entries()) {
     await installFor(arch, i === 0, archs.length > 1);
@@ -132,7 +134,8 @@ async function installFor(arch, primary, perArch) {
   const force = process.env.FFMPEG_FORCE === "1";
   const missing = [];
   for (const [binaryPath, stamp] of destinations) {
-    if (force || !(await alreadyInstalled(key, binaryPath, stamp))) missing.push([binaryPath, stamp]);
+    if (force || !(await alreadyInstalled(key, binaryPath, stamp)))
+      missing.push([binaryPath, stamp]);
     else console.log(`ffmpeg ${VERSION} (${key}) already present at ${binaryPath}`);
   }
   if (missing.length === 0) return;
@@ -153,7 +156,11 @@ async function installFor(arch, primary, perArch) {
 
   for (const [binaryPath, stamp] of missing) {
     const tempBinaryPath = `${binaryPath}.tmp`;
-    await pipeline(createReadStream(archivePath), createGunzip(), createWriteStream(tempBinaryPath));
+    await pipeline(
+      createReadStream(archivePath),
+      createGunzip(),
+      createWriteStream(tempBinaryPath)
+    );
     if (process.platform !== "win32") {
       await chmod(tempBinaryPath, 0o755);
     }

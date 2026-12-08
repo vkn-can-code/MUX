@@ -17,6 +17,7 @@ import {
   StreamQualityOption,
   StreamUrlResult,
 } from "../stream-provider";
+import { HIANIME_BASE, HIANIME_REFERER, hianimeAnimeId, hianimeSlug } from "./constants";
 import { fetchHianimeText } from "./hianime-browser-fetch";
 import {
   decodeEmbedHash,
@@ -26,7 +27,6 @@ import {
   extractMalIdFromEmbed,
   parseEmbedConfig,
 } from "./hianime-embed";
-import { HIANIME_BASE, HIANIME_REFERER, hianimeAnimeId, hianimeSlug } from "./constants";
 
 const SEARCH_LIMIT = 36;
 const IS_DEV = process.env.NODE_ENV !== "production";
@@ -87,8 +87,7 @@ function parsePosterSrc(html: string): string | null {
   const imgs = html.match(/<img\b[^>]*>/gi) ?? [];
   for (let i = imgs.length - 1; i >= 0; i--) {
     const img = imgs[i] ?? "";
-    const src =
-      /\bdata-src="([^"]+)"/i.exec(img)?.[1] ?? /\bsrc="([^"]+)"/i.exec(img)?.[1];
+    const src = /\bdata-src="([^"]+)"/i.exec(img)?.[1] ?? /\bsrc="([^"]+)"/i.exec(img)?.[1];
     if (!src || /logo|placeholder|\/theme\/images\//i.test(src)) continue;
     return src;
   }
@@ -96,7 +95,10 @@ function parsePosterSrc(html: string): string | null {
 }
 
 function parseTickNumber(innerHtml: string): number | undefined {
-  const text = innerHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const text = innerHtml
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   const raw = /(?:Ep(?:isode)?\s*)?(\d+(?:\.\d+)?)/i.exec(text)?.[1];
   if (!raw) return undefined;
   const n = Number(raw);
@@ -110,8 +112,7 @@ function parseTickNumber(innerHtml: string): number | undefined {
  */
 function parseEpisodeTicks(html: string): HianimeTicks {
   const ticks: HianimeTicks = {};
-  const re =
-    /<div\b([^>]*\bclass=["'][^"']*\btick-item\b[^"']*["'][^>]*)>([\s\S]*?)<\/div>/gi;
+  const re = /<div\b([^>]*\bclass=["'][^"']*\btick-item\b[^"']*["'][^>]*)>([\s\S]*?)<\/div>/gi;
   for (const match of html.matchAll(re)) {
     const attrs = match[1] ?? "";
     const n = parseTickNumber(match[2] ?? "");
@@ -130,7 +131,7 @@ function mergeTicks(primary: HianimeTicks, fallback: HianimeTicks): HianimeTicks
 }
 
 function pickTickForMode(ticks: HianimeTicks, mode: StreamMode): number | undefined {
-  return mode === "dub" ? ticks.dub ?? ticks.sub : ticks.sub ?? ticks.dub;
+  return mode === "dub" ? (ticks.dub ?? ticks.sub) : (ticks.sub ?? ticks.dub);
 }
 
 /**
@@ -146,11 +147,11 @@ function parseFilmCards(html: string): HianimeSearchHit[] {
   for (let i = 1; i < parts.length; i++) {
     const detail = parts[i] ?? "";
     const poster = parts[i - 1] ?? "";
-    const nameMatch =
-      /<h3\b[^>]*class="[^"]*film-name[^"]*"[^>]*>[\s\S]*?<a\b([^>]+)>/i.exec(detail);
+    const nameMatch = /<h3\b[^>]*class="[^"]*film-name[^"]*"[^>]*>[\s\S]*?<a\b([^>]+)>/i.exec(
+      detail
+    );
     const attrs = nameMatch?.[1] ?? "";
-    const href =
-      /\bhref="([^"]+)"/i.exec(attrs)?.[1] ?? /\bhref='([^']+)'/i.exec(attrs)?.[1];
+    const href = /\bhref="([^"]+)"/i.exec(attrs)?.[1] ?? /\bhref='([^']+)'/i.exec(attrs)?.[1];
     const titleAttr =
       /\btitle="([^"]+)"/i.exec(attrs)?.[1] ?? /\btitle='([^']+)'/i.exec(attrs)?.[1];
     if (!href || !titleAttr) continue;
@@ -194,8 +195,7 @@ function parseEpisodeRows(html: string, slug: string): HianimeEpisodeRow[] {
     if (!item.includes(watchNeedle) || !/[?&]ep=/i.test(item)) continue;
     const numberRaw =
       /data-number="([^"]*)"/i.exec(item)?.[1] ?? /data-number='([^']*)'/i.exec(item)?.[1];
-    const id =
-      /data-id="([0-9]+)"/i.exec(item)?.[1] ?? /data-id='([0-9]+)'/i.exec(item)?.[1];
+    const id = /data-id="([0-9]+)"/i.exec(item)?.[1] ?? /data-id='([0-9]+)'/i.exec(item)?.[1];
     if (!numberRaw || !id) continue;
     const number = Number(numberRaw);
     if (!Number.isFinite(number) || seen.has(id)) continue;
@@ -211,13 +211,14 @@ function parseZokoHash(serversHtml: string, mode: StreamMode): string | null {
   const items = body.split(/server-item/i);
   for (const item of items) {
     const type = (
-      /data-type="([^"]*)"/i.exec(item)?.[1] ?? /data-type='([^']*)'/i.exec(item)?.[1] ?? ""
+      /data-type="([^"]*)"/i.exec(item)?.[1] ??
+      /data-type='([^']*)'/i.exec(item)?.[1] ??
+      ""
     ).toLowerCase();
     const name =
       /data-server-name="([^"]*)"/i.exec(item)?.[1] ??
       /data-server-name='([^']*)'/i.exec(item)?.[1];
-    const hash =
-      /data-hash="([^"]*)"/i.exec(item)?.[1] ?? /data-hash='([^']*)'/i.exec(item)?.[1];
+    const hash = /data-hash="([^"]*)"/i.exec(item)?.[1] ?? /data-hash='([^']*)'/i.exec(item)?.[1];
     if (type === mode && name === "ZokoAnime" && hash) return hash;
   }
   return null;
@@ -251,7 +252,9 @@ function extractTitleFromHtml(html: string): string | null {
   const titleMatch = /<title[^>]*>([^<]+)<\/title>/i.exec(html);
   if (!titleMatch?.[1]) return null;
   return (
-    decodeHtmlEntities(titleMatch[1]).replace(/\s*[|\u2013\u2014-].*$/u, "").trim() || null
+    decodeHtmlEntities(titleMatch[1])
+      .replace(/\s*[|\u2013\u2014-].*$/u, "")
+      .trim() || null
   );
 }
 
@@ -439,10 +442,7 @@ export class HianimeStreamProvider implements StreamProvider {
     return latest > 0 ? latest : 1;
   }
 
-  private async fetchRecentlyUpdatedHits(
-    page: number,
-    limit: number
-  ): Promise<HianimeSearchHit[]> {
+  private async fetchRecentlyUpdatedHits(page: number, limit: number): Promise<HianimeSearchHit[]> {
     const url = new URL(`${HIANIME_BASE}/recently-updated`);
     if (page > 1) url.searchParams.set("page", String(page));
     const html = await fetchHianimeText(url.toString(), {
@@ -499,11 +499,7 @@ export class HianimeStreamProvider implements StreamProvider {
     return results;
   }
 
-  async getRecentUploads(
-    page: number,
-    limit = 12,
-    mode: StreamMode = "sub"
-  ): Promise<Episode[]> {
+  async getRecentUploads(page: number, limit = 12, mode: StreamMode = "sub"): Promise<Episode[]> {
     const startedAt = Date.now();
     const safePage = Math.max(1, page);
     const safeLimit = Math.max(1, limit);
@@ -546,13 +542,7 @@ export class HianimeStreamProvider implements StreamProvider {
     const startedAt = Date.now();
     this.log("episodes-list:start", { providerId });
     const episodes = await this.fetchEpisodes(providerId);
-    const list = [
-      ...new Set(
-        episodes
-          .map((row) => row.number)
-          .filter((n) => Number.isFinite(n))
-      ),
-    ]
+    const list = [...new Set(episodes.map((row) => row.number).filter((n) => Number.isFinite(n)))]
       .sort((a, b) => a - b)
       .map(String);
     this.log("episodes-list:done", {

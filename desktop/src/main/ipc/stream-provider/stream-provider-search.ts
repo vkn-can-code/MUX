@@ -2,18 +2,15 @@
  * Anime search using the same allanime GraphQL API as pystardust/ani-cli.
  * See https://github.com/pystardust/ani-cli (search_anime function).
  */
-
 import { allAnimeGql } from "./stream-providers/allanime/allanime-gql";
-import { streamProviders, StreamProviderName } from "./stream-providers/stream-provider";
+import { StreamProviderName, streamProviders } from "./stream-providers/stream-provider";
 
 interface NativeStreamProviderBridge {
   getEpisodesList(providerId: string): Promise<string[]>;
   getShowDetails(providerId: string): Promise<ShowDetails>;
 }
 
-function getNativeStreamProvider(
-  provider: StreamProviderName
-): NativeStreamProviderBridge | null {
+function getNativeStreamProvider(provider: StreamProviderName): NativeStreamProviderBridge | null {
   if (
     provider === "hianime" ||
     provider === "anidb" ||

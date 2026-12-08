@@ -14,12 +14,9 @@ import {
   StreamSubtitleTrack,
   StreamUrlResult,
 } from "../stream-provider";
-import { decryptFlixcloudLink, FLIXCLOUD_REFERER } from "./flixcloud-decrypt";
+import { FLIXCLOUD_REFERER, decryptFlixcloudLink } from "./flixcloud-decrypt";
 import { registerFlixcloudPlaylistKey } from "./flixcloud-playlist-crypto";
-import {
-  fetchReanimePlaylistText,
-  prefetchReanimePlayback,
-} from "./reanime-stream-upstream";
+import { fetchReanimePlaylistText, prefetchReanimePlayback } from "./reanime-stream-upstream";
 
 const BASE = process.env.REANIME_BASE || "https://reanime.to";
 /** Reanime moved public REST routes under /api/v1 (old /api/* returns 404). */
@@ -138,12 +135,14 @@ interface ReanimeFlixResponse {
 
 function sortStreamServers(servers: ReanimeStreamServer[]): ReanimeStreamServer[] {
   return [...servers].sort(
-    (a, b) =>
-      (SERVER_ORDER[a.serverName ?? ""] ?? 9) - (SERVER_ORDER[b.serverName ?? ""] ?? 9)
+    (a, b) => (SERVER_ORDER[a.serverName ?? ""] ?? 9) - (SERVER_ORDER[b.serverName ?? ""] ?? 9)
   );
 }
 
-function filterServersByMode(servers: ReanimeStreamServer[], mode: StreamMode): ReanimeStreamServer[] {
+function filterServersByMode(
+  servers: ReanimeStreamServer[],
+  mode: StreamMode
+): ReanimeStreamServer[] {
   const types = mode === "dub" ? new Set(["dub", "s-dub"]) : new Set(["sub", "s-sub"]);
   return sortStreamServers(
     servers.filter((server) => types.has(server.dataType ?? "") && Boolean(server.dataLink?.trim()))
@@ -269,12 +268,20 @@ export class ReanimeStreamProvider implements StreamProvider {
       },
     });
     if (!response.ok) {
-      this.log("api:failed", { path: url.pathname, status: response.status, ms: Date.now() - startedAt });
+      this.log("api:failed", {
+        path: url.pathname,
+        status: response.status,
+        ms: Date.now() - startedAt,
+      });
       throw new Error(`Reanime request failed (${response.status}): ${url.pathname}`);
     }
 
     const json = (await response.json()) as T;
-    this.log("api:done", { path: url.pathname, status: response.status, ms: Date.now() - startedAt });
+    this.log("api:done", {
+      path: url.pathname,
+      status: response.status,
+      ms: Date.now() - startedAt,
+    });
     return json;
   }
 
@@ -341,8 +348,7 @@ export class ReanimeStreamProvider implements StreamProvider {
       { apiRoot: "legacy" }
     );
 
-    const links =
-      flix.success && Array.isArray(flix.servers) ? flix.servers : [];
+    const links = flix.success && Array.isArray(flix.servers) ? flix.servers : [];
     this.log("servers:flix", {
       anilistId,
       flixServers: links.length,
@@ -476,11 +482,7 @@ export class ReanimeStreamProvider implements StreamProvider {
     );
   }
 
-  async getRecentUploads(
-    page: number,
-    limit = 12,
-    mode: StreamMode = "sub"
-  ): Promise<Episode[]> {
+  async getRecentUploads(page: number, limit = 12, mode: StreamMode = "sub"): Promise<Episode[]> {
     const startedAt = Date.now();
     const safePage = Math.max(1, page);
     const safeLimit = Math.max(1, limit);
@@ -586,9 +588,7 @@ export class ReanimeStreamProvider implements StreamProvider {
       .map((item) => item.episode_number)
       .filter((n): n is number => typeof n === "number" && Number.isFinite(n));
 
-    const episodes = [...new Set(numbers)]
-      .sort((a, b) => a - b)
-      .map(String);
+    const episodes = [...new Set(numbers)].sort((a, b) => a - b).map(String);
     this.log("episodes:done", {
       providerId,
       count: episodes.length,

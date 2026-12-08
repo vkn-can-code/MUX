@@ -1,3 +1,7 @@
+import { Check, ChevronsUpDown, Globe } from "lucide-react";
+import * as React from "react";
+import { useTranslation } from "react-i18next";
+
 import { Button } from "@/renderer/components/ui/button";
 import {
   Command,
@@ -7,17 +11,10 @@ import {
   CommandItem,
   CommandList,
 } from "@/renderer/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/renderer/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/renderer/components/ui/popover";
 import { setAppLanguage } from "@/renderer/helpers/i18n/language-helpers";
 import { AVAILABLE_LANGUAGES } from "@/renderer/helpers/i18n/languages";
 import { cn } from "@/renderer/lib/utils";
-import { Check, ChevronsUpDown, Globe } from "lucide-react";
-import * as React from "react";
-import { useTranslation } from "react-i18next";
 
 interface LanguagePickerProps {
   isIconFormat?: boolean;

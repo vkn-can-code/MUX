@@ -1,9 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 
-import {
-  PRIVACY_INCOGNITO_GET_CHANNEL,
-  PRIVACY_INCOGNITO_SET_CHANNEL,
-} from "./privacy-channels";
+import { PRIVACY_INCOGNITO_GET_CHANNEL, PRIVACY_INCOGNITO_SET_CHANNEL } from "./privacy-channels";
 
 export function exposePrivacyContext() {
   contextBridge.exposeInMainWorld("privacy", {
