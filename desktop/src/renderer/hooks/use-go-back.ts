@@ -8,9 +8,9 @@ export function useGoBack(fallbackPath = "/") {
   return useCallback(() => {
     const state = window.history.state as { idx?: number } | undefined;
     if (typeof state?.idx === "number" && state.idx > 0) {
-      navigate(-1);
+      void navigate(-1);
     } else {
-      navigate(fallbackPath);
+      void navigate(fallbackPath);
     }
   }, [navigate, fallbackPath]);
 }

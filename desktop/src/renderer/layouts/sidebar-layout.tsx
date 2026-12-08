@@ -53,7 +53,7 @@ export default function SidebarLayout() {
 
   const page = (
     // Keyed by route: navigating away from a crashed page clears the error.
-    <ErrorBoundary key={pathname} onGoHome={() => navigate("/")}>
+    <ErrorBoundary key={pathname} onGoHome={() => void navigate("/")}>
       {/* Shown for the moment a code-split page is loading on first visit. */}
       <Suspense fallback={<div className="min-h-[50vh]" aria-busy="true" />}>
         {showOfflineShell ? (

@@ -93,7 +93,7 @@ export function ProfileSwitcherItem({
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="gap-2" onSelect={() => navigate("/settings#profiles")}>
+          <DropdownMenuItem className="gap-2" onSelect={() => void navigate("/settings#profiles")}>
             <Users className="h-4 w-4" />
             Manage profiles
           </DropdownMenuItem>

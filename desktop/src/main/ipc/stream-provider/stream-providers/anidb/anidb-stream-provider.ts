@@ -264,7 +264,7 @@ async function mapWithConcurrency<T, R>(
   async function run(): Promise<void> {
     while (next < items.length) {
       const index = next++;
-      results[index] = await worker(items[index]!);
+      results[index] = await worker(items[index]);
     }
   }
 

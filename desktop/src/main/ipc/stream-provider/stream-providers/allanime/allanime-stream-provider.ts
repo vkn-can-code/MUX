@@ -745,7 +745,7 @@ export class AllAnimeStreamProvider implements StreamProvider {
     return [];
   }
 
-  async search(query: string, _filters?: unknown): Promise<ShowSearchResult[]> {
+  async search(query: string): Promise<ShowSearchResult[]> {
     const mode: StreamMode = "sub";
     const variables = {
       search: {

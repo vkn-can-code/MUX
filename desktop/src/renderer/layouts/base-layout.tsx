@@ -1,4 +1,3 @@
-import { AppFooter } from "@/renderer/components/app-footer";
 import { Titlebar } from "@/renderer/components/titlebar";
 import React from "react";
 import { Outlet } from "react-router-dom";

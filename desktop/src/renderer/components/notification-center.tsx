@@ -88,7 +88,7 @@ export function NotificationCenter() {
                   type="button"
                   onClick={() => {
                     setOpen(false);
-                    navigate(notificationPath(n));
+                    void navigate(notificationPath(n));
                   }}
                   className={cn(
                     "flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-accent",

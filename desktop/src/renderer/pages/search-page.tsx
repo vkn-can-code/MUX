@@ -185,7 +185,7 @@ export function SearchPage() {
 
   const openShow = useCallback(
     (show: ShowSearchResult) => {
-      navigate(`/show/${show.id}?providerId=${encodeURIComponent(show.providerId)}`, {
+      void navigate(`/show/${show.id}?providerId=${encodeURIComponent(show.providerId)}`, {
         state: { anime: show },
       });
     },

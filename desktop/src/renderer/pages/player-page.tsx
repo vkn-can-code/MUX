@@ -201,7 +201,7 @@ export function PlayerPage() {
   }, [item, prefs, showKey]);
 
   const playNext = useCallback(() => {
-    if (next) navigate(`/player?download=${encodeURIComponent(next.id)}`, { replace: true });
+    if (next) void navigate(`/player?download=${encodeURIComponent(next.id)}`, { replace: true });
   }, [navigate, next]);
 
   const onEnded = useCallback(() => {
@@ -216,7 +216,7 @@ export function PlayerPage() {
           size="icon"
           className="text-white hover:bg-white/20 hover:text-white"
           aria-label="Back to downloads"
-          onClick={() => navigate("/downloads")}
+          onClick={() => void navigate("/downloads")}
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>

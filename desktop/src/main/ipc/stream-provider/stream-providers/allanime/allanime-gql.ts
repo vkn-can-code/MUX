@@ -57,7 +57,7 @@ function xorKey(maskHex: string, partB: string): Buffer {
   const part = Buffer.from(partB, "base64");
   const key = Buffer.alloc(32);
   for (let i = 0; i < 32; i++) {
-    key[i] = part[i]! ^ mask[i % mask.length]!;
+    key[i] = part[i] ^ mask[i % mask.length];
   }
   return key;
 }
@@ -79,14 +79,14 @@ async function fetchText(url: string): Promise<string> {
  * sourceUrls GraphQL query from CDN chunk template literals and SHA-256 it.
  */
 function sourceQueryFromChunk(chunkJs: string): { query: string; hash: string } | null {
-  const templates = [...chunkJs.matchAll(/(\nquery\([^`]*)`/g)].map((m) => m[1]!);
+  const templates = [...chunkJs.matchAll(/(\nquery\([^`]*)`/g)].map((m) => m[1]);
   const template = templates.find((t) => t.includes("sourceUrls") && t.includes("episode("));
   if (!template) return null;
 
   const resolve = (tmpl: string, depth = 0): string => {
     if (depth > 6) return tmpl;
     let resolved = tmpl;
-    const interpolators = [...tmpl.matchAll(/\$\{([^}]+)\}/g)].map((m) => m[1]!);
+    const interpolators = [...tmpl.matchAll(/\$\{([^}]+)\}/g)].map((m) => m[1]);
     for (const interpolator of interpolators) {
       let repl = "";
       if (interpolator.endsWith("()")) {
@@ -141,7 +141,7 @@ async function fetchAaCryptoFromSite(): Promise<AaCrypto | null> {
     // SvelteKit lists route chunks in a deps array, not only as import/from statements.
     // Match anipy-cli keygen.py: any "../chunks/*.js" string reference.
     const imports = [...appJs.matchAll(/["']\.\.\/(chunks\/[A-Za-z0-9_-]+\.js)["']/g)].map(
-      (m) => m[1]!
+      (m) => m[1]
     );
 
     for (const chunk of imports) {
@@ -160,8 +160,8 @@ async function fetchAaCryptoFromSite(): Promise<AaCrypto | null> {
         expiresMs,
         epoch: aa.epoch,
         buildId: buildIdMatch?.[1] ?? FALLBACK_BUILD_ID,
-        key: xorKey(masks[0]!, aa.partB),
-        mask: masks[0]!,
+        key: xorKey(masks[0], aa.partB),
+        mask: masks[0],
         queryHash: sourced?.hash ?? FALLBACK_EPISODE_QUERY_HASH,
         episodeQuery: sourced?.query ?? FALLBACK_EPISODE_QUERY,
       };

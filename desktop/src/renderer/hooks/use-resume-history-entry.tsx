@@ -29,7 +29,7 @@ export function useResumeHistoryEntry() {
         finished && options?.nextIfFinished
           ? { ...entry.episode, index: entry.episode.index + 1 }
           : entry.episode;
-      navigate("/watch", {
+      void navigate("/watch", {
         state: {
           episode,
           providerOverride: entry.provider,

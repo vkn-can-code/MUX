@@ -79,8 +79,8 @@ export function pickPreferredHlsVariant(
   if (exact) return exact;
   // Closest at-or-below preferred, else closest above, else tallest.
   const below = sorted.filter((v) => (v.height ?? 0) > 0 && (v.height ?? 0) <= preferredHeight);
-  if (below.length > 0) return below[0]!;
-  return sorted[sorted.length - 1] ?? sorted[0]!;
+  if (below.length > 0) return below[0];
+  return sorted[sorted.length - 1] ?? sorted[0];
 }
 
 function urlsLooselyEqual(a: string, b: string): boolean {

@@ -250,7 +250,7 @@ export function WatchPartyElsewhere() {
         className="h-7 rounded-full px-3"
         onClick={() => {
           setPartyElsewhere(null);
-          navigate("/watch", { state: episode.state, replace: true });
+          void navigate("/watch", { state: episode.state, replace: true });
         }}
       >
         Follow

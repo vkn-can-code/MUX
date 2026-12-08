@@ -1,4 +1,4 @@
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import React, { useCallback, useEffect, useState } from "react";
 
 import { SubmitBugDialog } from "@/renderer/components/submit-bug-dialog";

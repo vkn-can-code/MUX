@@ -329,11 +329,11 @@ export function HomeHeroCarousel({ onTintChange }: { onTintChange?: (color: stri
         coverImage: active.coverImage,
       });
       if (resolved) {
-        navigate(showPathForResolved(active.id, resolved));
+        void navigate(showPathForResolved(active.id, resolved));
         return;
       }
       // No stream source has it yet: still open its title page (from AniList).
-      navigate(`/show/${active.id}`);
+      void navigate(`/show/${active.id}`);
     } finally {
       setOpening(false);
     }
@@ -456,7 +456,7 @@ export function HomeHeroCarousel({ onTintChange }: { onTintChange?: (color: stri
               size="lg"
               variant="ghost"
               onClick={() =>
-                navigate({
+                void navigate({
                   pathname: "/search",
                   search: `?q=${encodeURIComponent(displayTitle(active))}`,
                 })

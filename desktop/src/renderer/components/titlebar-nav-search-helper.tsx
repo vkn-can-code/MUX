@@ -62,7 +62,7 @@ export function TitlebarNav() {
         variant="ghost"
         size="icon"
         className="h-7 w-7 text-muted-foreground hover:text-foreground"
-        onClick={() => canGoBack && navigate(-1)}
+        onClick={() => canGoBack && void navigate(-1)}
         disabled={!canGoBack}
         aria-label="Go back"
       >
@@ -73,7 +73,7 @@ export function TitlebarNav() {
         variant="ghost"
         size="icon"
         className="h-7 w-7 text-muted-foreground hover:text-foreground"
-        onClick={() => canGoForward && navigate(1)}
+        onClick={() => canGoForward && void navigate(1)}
         disabled={!canGoForward}
         aria-label="Go forward"
       >
@@ -228,7 +228,7 @@ export function TitlebarSearch() {
 
   const goSearch = (q: string) => {
     if (q) setRecent(saveRecent(q));
-    navigate({ pathname: "/search", search: q ? `?q=${encodeURIComponent(q)}` : "" });
+    void navigate({ pathname: "/search", search: q ? `?q=${encodeURIComponent(q)}` : "" });
     inputRef.current?.blur();
   };
 
@@ -243,7 +243,7 @@ export function TitlebarSearch() {
         coverImage: media.coverImage,
       });
       if (resolved) {
-        navigate(showPathForResolved(media.id, resolved));
+        void navigate(showPathForResolved(media.id, resolved));
         inputRef.current?.blur();
       } else {
         goSearch(showTitle(media));
@@ -512,7 +512,7 @@ export function TitlebarBrand({ className }: { className?: string }) {
   return (
     <button
       type="button"
-      onClick={() => navigate("/")}
+      onClick={() => void navigate("/")}
       className={cn(
         "clickable flex items-center rounded-md px-1.5 py-1 transition-opacity hover:opacity-80",
         className

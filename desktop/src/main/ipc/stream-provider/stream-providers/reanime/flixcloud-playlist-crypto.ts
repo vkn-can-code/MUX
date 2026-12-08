@@ -48,7 +48,7 @@ export function decryptFlixcloudPlaylistBody(
 
     const plain = Buffer.alloc(cipher.length);
     for (let i = 0; i < cipher.length; i++) {
-      plain[i] = cipher[i]! ^ key[i % key.length]!;
+      plain[i] = cipher[i] ^ key[i % key.length];
     }
     const decoded = plain.toString("utf8");
     if (!decoded.trimStart().startsWith("#EXTM3U")) return null;

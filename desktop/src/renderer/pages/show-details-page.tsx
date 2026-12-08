@@ -253,7 +253,7 @@ export function ShowDetailsPage() {
     (episode: string, mode?: AnimeMode) => {
       setPlayingEpisode(episode);
 
-      navigate("/watch", {
+      void navigate("/watch", {
         state: {
           episode: {
             id: details?.id || id,
@@ -546,7 +546,7 @@ export function ShowDetailsPage() {
         );
         return;
       }
-      navigate(showPathForResolved(season.media.id, resolved));
+      void navigate(showPathForResolved(season.media.id, resolved));
     } catch {
       setSeasonError(`Couldn't open "${anilistMediaTitle(season.media)}". Try again.`);
     } finally {
@@ -684,7 +684,7 @@ export function ShowDetailsPage() {
     );
     if (fromSelection) {
       exitSelectMode();
-      navigate("/downloads");
+      void navigate("/downloads");
     }
   };
 
@@ -761,7 +761,7 @@ export function ShowDetailsPage() {
     params.delete("ep");
     params.delete("mode");
     const search = params.toString();
-    navigate(
+    void navigate(
       { pathname: location.pathname, search: search ? `?${search}` : "" },
       {
         replace: true,
@@ -1124,7 +1124,7 @@ export function ShowDetailsPage() {
                   size="sm"
                   className="rounded-full"
                   onClick={() =>
-                    navigate({
+                    void navigate({
                       pathname: "/search",
                       search: `?q=${encodeURIComponent(displayName)}`,
                     })

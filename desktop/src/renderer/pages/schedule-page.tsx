@@ -196,7 +196,7 @@ export function SchedulePage() {
     try {
       const resolved = await resolveProviderForAniListMedia(item.media);
       // No stream source has it yet: still open its title page (from AniList).
-      navigate(resolved ? showPathForResolved(item.media.id, resolved) : `/show/${item.media.id}`);
+      void navigate(resolved ? showPathForResolved(item.media.id, resolved) : `/show/${item.media.id}`);
     } catch {
       setError(`Couldn't open "${anilistMediaTitle(item.media)}". Try again.`);
     } finally {

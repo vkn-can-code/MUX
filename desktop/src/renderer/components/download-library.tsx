@@ -159,7 +159,7 @@ export function DownloadLibrary({
 
   const play = (item: DownloadItem) => {
     setMissing(null);
-    navigate(`/player?download=${encodeURIComponent(item.id)}`);
+    void navigate(`/player?download=${encodeURIComponent(item.id)}`);
   };
 
   const resumeButton = (g: ShowGroup, size: "sm" | "lg") => {

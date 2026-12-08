@@ -256,7 +256,7 @@ export function HistoryPage() {
       } catch {
         // best-effort; show route also carries providerId
       }
-      navigate(
+      void navigate(
         `/show/${encodeURIComponent(entry.episode.id)}?providerId=${encodeURIComponent(entry.episode.providerId)}`
       );
     },

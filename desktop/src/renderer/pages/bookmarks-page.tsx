@@ -149,7 +149,7 @@ export function BookmarksPage() {
             setError(`Could not find a stream source for "${anilistMediaTitle(media)}".`);
             return;
           }
-          navigate(showPathForResolved(media.id, resolved));
+          void navigate(showPathForResolved(media.id, resolved));
         } finally {
           setNavigatingId(null);
         }

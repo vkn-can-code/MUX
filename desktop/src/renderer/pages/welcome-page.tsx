@@ -433,7 +433,7 @@ export function WelcomePage() {
         ep: String(episode.index),
         mode: episode.mode,
       });
-      navigate(
+      void navigate(
         `/show/${encodeURIComponent(episode.id || episode.providerId)}?${params.toString()}`
       );
     },
@@ -445,13 +445,13 @@ export function WelcomePage() {
     try {
       const resolved = await resolveProviderForAniListMedia(item.media);
       if (!resolved) {
-        navigate("/schedule");
+        void navigate("/schedule");
         return;
       }
       const path = showPathForResolved(item.media.id, resolved);
       // Aired episodes get the play popup; upcoming ones just open the show.
       const aired = item.airingAt * 1000 <= Date.now();
-      navigate(aired ? `${path}&ep=${item.episode}&mode=sub` : path);
+      void navigate(aired ? `${path}&ep=${item.episode}&mode=sub` : path);
     } finally {
       setOpeningAiringId(null);
     }
@@ -467,7 +467,7 @@ export function WelcomePage() {
         coverImage: show.coverImage,
       });
       // No stream source has it yet: still open its title page (from AniList).
-      navigate(resolved ? showPathForResolved(show.id, resolved) : `/show/${show.id}`);
+      void navigate(resolved ? showPathForResolved(show.id, resolved) : `/show/${show.id}`);
     } finally {
       setOpeningTopId(null);
     }
