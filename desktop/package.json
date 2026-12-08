@@ -18,7 +18,10 @@
     "make": "electron-forge make",
     "publish": "electron-forge publish",
     "lint": "eslint --ext .ts,.tsx .",
-    "format": "prettier . --write"
+    "format": "prettier . --write",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@electron-forge/cli": "^7.4.0",
@@ -32,6 +35,9 @@
     "@electron-forge/plugin-vite": "^7.4.0",
     "@electron-forge/publisher-github": "^7.4.0",
     "@electron/fuses": "^1.8.0",
+    "@playwright/test": "^1.65.2",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@trivago/prettier-plugin-sort-imports": "^4.3.0",
     "@types/node": "^20.14.12",
     "@types/react": "^18.3.3",
@@ -39,12 +45,14 @@
     "@typescript-eslint/eslint-plugin": "^5.62.0",
     "@typescript-eslint/parser": "^5.62.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "@vitest/coverage-v8": "^2.1.9",
     "@webgpu/types": "0.1.74",
     "autoprefixer": "^10.4.19",
     "electron": "43.8.13",
     "eslint": "^8.57.0",
     "eslint-import-resolver-typescript": "^3.6.1",
     "eslint-plugin-import": "^2.29.1",
+    "jsdom": "^25.0.1",
     "postcss": "^8.4.40",
     "prettier": "3.3.3",
     "prettier-plugin-tailwindcss": "^0.6.5",
@@ -52,7 +60,8 @@
     "ts-node": "^10.9.2",
     "typescript": "~5.3.3",
     "vite": "^5.3.5",
-    "vite-svg-loader": "^5.1.0"
+    "vite-svg-loader": "^5.1.0",
+    "vitest": "^2.1.9"
   },
   "keywords": [],
   "author": {
