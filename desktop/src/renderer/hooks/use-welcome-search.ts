@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 
+import {
+  getCachedAniListTitle,
+  loadAniListTitles,
+  searchResultAniListId,
+} from "@/renderer/lib/anilist-title-cache";
 import type { SearchFilterValues } from "@/shared/search-filters";
 import { ShowSearchResult } from "@/shared/types";
+import type { TitleInput } from "@/shared/utils/title";
 
 export type UseWelcomeSearchOptions = {
   /**
@@ -20,6 +26,7 @@ export function useWelcomeSearch(debouncedQuery: string, options?: UseWelcomeSea
   const [results, setResults] = useState<ShowSearchResult[]>([]);
   const [loading, setLoading] = useState(() => loadLatestWhenEmpty && debouncedQuery.trim() === "");
   const [error, setError] = useState<string | null>(null);
+  const [aniListTitles, setAniListTitles] = useState<Record<number, TitleInput | null>>({});
 
   useEffect(() => {
     const q = debouncedQuery.trim();
@@ -52,5 +59,28 @@ export function useWelcomeSearch(debouncedQuery: string, options?: UseWelcomeSea
     };
   }, [debouncedQuery, loadLatestWhenEmpty, filtersSerialized]);
 
-  return { results, loading, error };
+  // Enrich results with AniList titles so Search shows the same title as the title screen.
+  useEffect(() => {
+    const ids = results.map(searchResultAniListId).filter((id): id is number => id != null);
+    const known: Record<number, TitleInput | null> = {};
+    const missing: number[] = [];
+    for (const id of ids) {
+      const cached = getCachedAniListTitle(id);
+      if (cached !== undefined) known[id] = cached;
+      else missing.push(id);
+    }
+    setAniListTitles((prev) => ({ ...prev, ...known }));
+    if (missing.length === 0) return;
+    let cancelled = false;
+    void loadAniListTitles(
+      missing,
+      (id, title) => setAniListTitles((prev) => ({ ...prev, [id]: title })),
+      () => cancelled
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [results]);
+
+  return { results, loading, error, aniListTitles };
 }

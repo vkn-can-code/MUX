@@ -105,6 +105,24 @@ export function pickTitle(
 }
 
 /**
+ * The one canonical title for a show, used by the title screen AND Search so both show
+ * the identical string. AniList titles win; the stream-source name only fills in (as
+ * English) when AniList has no title at all, because sources can label romaji as English.
+ */
+export function canonicalShowTitle(
+  aniListTitle: TitleInput | null | undefined,
+  streamName?: string | null
+): { english: string | null; romaji: string | null; native: string | null } {
+  const n = normalizeTitle(aniListTitle);
+  const hasAniList = Boolean(n.english || n.romaji || n.native);
+  return {
+    english: n.english ?? (hasAniList ? null : (clean(streamName) ?? null)),
+    romaji: n.romaji ?? null,
+    native: n.native ?? null,
+  };
+}
+
+/**
  * Title languages each stream source returns in its search / recent results
  * (audit 2026-12-09, NEX-14 `title-language-audit`). A listed language may still be
  * missing on individual entries (e.g. AllAnime has no English name for some specials).

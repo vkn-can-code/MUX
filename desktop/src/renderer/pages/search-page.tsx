@@ -25,6 +25,10 @@ import {
 import { Skeleton } from "@/renderer/components/ui/skeleton";
 import { useDebouncedValue } from "@/renderer/hooks/use-debounced-value";
 import { useWelcomeSearch } from "@/renderer/hooks/use-welcome-search";
+import {
+  searchResultAniListId,
+  searchResultDisplayTitle,
+} from "@/renderer/lib/anilist-title-cache";
 import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import {
   SEARCH_FILTER_ANY_VALUE,
@@ -33,7 +37,6 @@ import {
   defaultSearchFilterValues,
 } from "@/shared/search-filters";
 import { ShowSearchResult } from "@/shared/types";
-import { type TitleLanguage, pickTitle } from "@/shared/utils/title";
 
 import { Badge } from "../components/ui/badge";
 
@@ -52,10 +55,6 @@ function getAvailabilityLabel(show: ShowSearchResult): string {
   if (hasSub && hasDub) return "sub / dub";
   if (hasDub) return "dub";
   return "sub";
-}
-
-function displayTitle(show: ShowSearchResult, language: TitleLanguage): string {
-  return pickTitle(show.title, language, show.providerId);
 }
 
 function showAvailabilityBadges(show: ShowSearchResult): React.ReactNode {
@@ -173,7 +172,7 @@ export function SearchPage() {
     };
   }, []);
 
-  const { results, loading, error } = useWelcomeSearch(debouncedQuery, {
+  const { results, loading, error, aniListTitles } = useWelcomeSearch(debouncedQuery, {
     // Wait for provider filter defs so the first search isn't unfiltered then filtered.
     loadLatestWhenEmpty: filtersReady,
     filters: filtersReady ? filters : undefined,
@@ -288,7 +287,11 @@ export function SearchPage() {
             id: `${show.id}-${show.providerId}`,
             rating: show.score,
             coverUrl: show.thumbnail,
-            title: displayTitle(show, titleLanguage),
+            title: searchResultDisplayTitle(
+              show,
+              aniListTitles[searchResultAniListId(show) ?? -1],
+              titleLanguage
+            ),
             subtitle: `Episode ${show.availableEpisodes?.sub ?? 0} · ${getAvailabilityLabel(show)}`,
             badges: showAvailabilityBadges(show),
             onClick: () => openShow(show),
