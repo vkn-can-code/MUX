@@ -13,6 +13,7 @@ import { linkOlderDownload } from "@/renderer/lib/link-older-download";
 import { readOfflineProgress, saveOfflineProgress } from "@/renderer/lib/offline-progress";
 import { usePlayerPreferences, watchedRatio } from "@/renderer/lib/player-preferences";
 import { readShowPlaybackPrefs, updateShowPlaybackPrefs } from "@/renderer/lib/show-playback-prefs";
+import { downloadDisplayTitle, useTitleLanguage } from "@/renderer/lib/title-preferences";
 import type { DownloadItem } from "@/shared/download-types";
 import type { AniListMediaListStatus, HistoryEntry } from "@/shared/types";
 
@@ -69,6 +70,7 @@ async function syncOfflineProgress(item: DownloadItem): Promise<void> {
  * resumes where it left off and offers the next downloaded episode.
  */
 export function PlayerPage() {
+  const titleLanguage = useTitleLanguage();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const downloadId = params.get("download") ?? "";
@@ -222,7 +224,9 @@ export function PlayerPage() {
         </Button>
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium text-white">
-            {item ? `${item.showTitle} · Episode ${item.episodeIndex}` : "Downloaded episode"}
+            {item
+              ? `${downloadDisplayTitle(item, titleLanguage)} · Episode ${item.episodeIndex}`
+              : "Downloaded episode"}
           </p>
           <p className="text-xs text-white/50">Offline · from your downloads</p>
         </div>

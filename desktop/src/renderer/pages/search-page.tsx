@@ -25,6 +25,7 @@ import {
 import { Skeleton } from "@/renderer/components/ui/skeleton";
 import { useDebouncedValue } from "@/renderer/hooks/use-debounced-value";
 import { useWelcomeSearch } from "@/renderer/hooks/use-welcome-search";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import {
   SEARCH_FILTER_ANY_VALUE,
   type SearchFilterDefinition,
@@ -32,6 +33,7 @@ import {
   defaultSearchFilterValues,
 } from "@/shared/search-filters";
 import { ShowSearchResult } from "@/shared/types";
+import { type TitleLanguage, pickTitle } from "@/shared/utils/title";
 
 import { Badge } from "../components/ui/badge";
 
@@ -52,8 +54,8 @@ function getAvailabilityLabel(show: ShowSearchResult): string {
   return "sub";
 }
 
-function displayTitle(show: ShowSearchResult): string {
-  return show.title.english ?? show.title.romanji ?? show.title.native ?? show.providerId;
+function displayTitle(show: ShowSearchResult, language: TitleLanguage): string {
+  return pickTitle(show.title, language, show.providerId);
 }
 
 function showAvailabilityBadges(show: ShowSearchResult): React.ReactNode {
@@ -133,6 +135,7 @@ function filterTriggerLabel(def: SearchFilterDefinition, value: string | undefin
 }
 
 export function SearchPage() {
+  const titleLanguage = useTitleLanguage();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const qFromUrl = searchParams.get("q") ?? "";
@@ -285,7 +288,7 @@ export function SearchPage() {
             id: `${show.id}-${show.providerId}`,
             rating: show.score,
             coverUrl: show.thumbnail,
-            title: displayTitle(show),
+            title: displayTitle(show, titleLanguage),
             subtitle: `Episode ${show.availableEpisodes?.sub ?? 0} · ${getAvailabilityLabel(show)}`,
             badges: showAvailabilityBadges(show),
             onClick: () => openShow(show),

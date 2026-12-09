@@ -16,12 +16,14 @@ import {
   resolveProviderForAniListMedia,
   showPathForResolved,
 } from "@/renderer/lib/anilist-helpers";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import type {
   AniListFavouriteMedia,
   AniListListEntry,
   AniListListMedia,
   AniListMediaListStatus,
 } from "@/shared/types";
+import type { TitleLanguage } from "@/shared/utils/title";
 
 type BookmarksTab = "watching" | "planning" | "completed" | "likes";
 
@@ -68,13 +70,14 @@ function listEntryBadges(entry: AniListListEntry): React.ReactNode {
 function mediaToCardItem(
   media: AniListListMedia,
   badges: React.ReactNode,
-  onNavigate: (media: AniListListMedia) => void
+  onNavigate: (media: AniListListMedia) => void,
+  language: TitleLanguage
 ) {
   const rating =
     media.averageScore != null ? Number((media.averageScore / 10).toFixed(1)) : undefined;
   return {
     id: String(media.id),
-    title: anilistMediaTitle(media),
+    title: anilistMediaTitle(media, language),
     coverUrl: anilistCoverUrl(media),
     rating,
     badges,
@@ -91,6 +94,7 @@ function mediaToCardItem(
 }
 
 export function BookmarksPage() {
+  const titleLanguage = useTitleLanguage();
   const navigate = useNavigate();
   const {
     status: anilistStatus,
@@ -146,7 +150,9 @@ export function BookmarksPage() {
         try {
           const resolved = await resolveProviderForAniListMedia(media);
           if (!resolved) {
-            setError(`Could not find a stream source for "${anilistMediaTitle(media)}".`);
+            setError(
+              `Could not find a stream source for "${anilistMediaTitle(media, titleLanguage)}".`
+            );
             return;
           }
           void navigate(showPathForResolved(media.id, resolved));
@@ -155,7 +161,7 @@ export function BookmarksPage() {
         }
       })();
     },
-    [navigate]
+    [navigate, titleLanguage]
   );
 
   if (statusLoading) {
@@ -188,7 +194,7 @@ export function BookmarksPage() {
   }
 
   const listItems = entries.map((entry) =>
-    mediaToCardItem(entry.media, listEntryBadges(entry), handleNavigate)
+    mediaToCardItem(entry.media, listEntryBadges(entry), handleNavigate, titleLanguage)
   );
   const likeItems = favourites.map((media) =>
     mediaToCardItem(
@@ -199,7 +205,8 @@ export function BookmarksPage() {
           Liked
         </Badge>
       ) : null,
-      handleNavigate
+      handleNavigate,
+      titleLanguage
     )
   );
   const activeItems = activeTab === "likes" ? likeItems : listItems;

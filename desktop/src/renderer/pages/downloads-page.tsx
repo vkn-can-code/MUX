@@ -6,6 +6,7 @@ import { StorageManager } from "@/renderer/components/storage-manager";
 import { Badge } from "@/renderer/components/ui/badge";
 import { Button } from "@/renderer/components/ui/button";
 import { usePendingDownloads } from "@/renderer/lib/download-queue";
+import { downloadDisplayTitle, useTitleLanguage } from "@/renderer/lib/title-preferences";
 import type { DownloadItem } from "@/shared/download-types";
 
 function formatSeconds(seconds?: number): string {
@@ -26,6 +27,7 @@ function formatBytes(bytes?: number): string {
 }
 
 export function DownloadsPage() {
+  const titleLanguage = useTitleLanguage();
   const pendingDownloads = usePendingDownloads();
   const [downloads, setDownloads] = useState<DownloadItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -192,7 +194,9 @@ export function DownloadsPage() {
 
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold truncate">{item.showTitle}</span>
+                        <span className="font-semibold truncate">
+                          {downloadDisplayTitle(item, titleLanguage)}
+                        </span>
                         <Badge variant="secondary" className="text-xs">
                           Episode {item.episodeIndex}
                         </Badge>
@@ -268,7 +272,9 @@ export function DownloadsPage() {
                     )}
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate font-semibold">{item.showTitle}</span>
+                        <span className="truncate font-semibold">
+                          {downloadDisplayTitle(item, titleLanguage)}
+                        </span>
                         <Badge variant="secondary" className="text-xs">
                           Episode {item.episodeIndex}
                         </Badge>
@@ -318,7 +324,9 @@ export function DownloadsPage() {
 
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold truncate">{item.showTitle}</span>
+                        <span className="font-semibold truncate">
+                          {downloadDisplayTitle(item, titleLanguage)}
+                        </span>
                         <Badge variant="secondary" className="text-xs">
                           Episode {item.episodeIndex}
                         </Badge>

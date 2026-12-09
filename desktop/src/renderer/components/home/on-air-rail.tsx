@@ -4,6 +4,7 @@ import { FallbackImage } from "@/renderer/components/fallback-image";
 import { Skeleton } from "@/renderer/components/ui/skeleton";
 import { useRevealOnce } from "@/renderer/hooks/use-reveal-once";
 import { anilistCoverUrl, anilistMediaTitle } from "@/renderer/lib/anilist-helpers";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type { AniListAiringScheduleItem } from "@/shared/types";
 
@@ -132,7 +133,8 @@ function OnAirRow({
   const at = item.airingAt * 1000;
   const aired = at <= now;
   const minutesAway = Math.round((at - now) / 60_000);
-  const title = anilistMediaTitle(item.media);
+  const language = useTitleLanguage();
+  const title = anilistMediaTitle(item.media, language);
   const tint = item.media.coverImage?.color ?? null;
   return (
     <li className={cn("oa-air-row", isNext && "oa-air-next")} style={{ ["--i" as string]: index }}>

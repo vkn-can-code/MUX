@@ -10,8 +10,10 @@ import {
   showPathForResolved,
   stripAniListDescription,
 } from "@/renderer/lib/anilist-helpers";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type { AniListShowDetails } from "@/shared/types";
+import { type TitleLanguage, pickTitle } from "@/shared/utils/title";
 
 const ROTATE_MS = 9000;
 /** How many slides the hero cycles through (AniList returns ~50). */
@@ -19,14 +21,8 @@ const MAX_SLIDES = 8;
 /** Fallback tint when a show has no AniList cover color. */
 const DEFAULT_TINT = "#6366f1";
 
-function displayTitle(show: AniListShowDetails): string {
-  return (
-    show.title?.english ??
-    show.title?.userPreferred ??
-    show.title?.romaji ??
-    show.title?.native ??
-    "Untitled"
-  );
+function displayTitle(show: AniListShowDetails, language: TitleLanguage): string {
+  return pickTitle(show.title, language, "Untitled");
 }
 
 function coverUrl(show: AniListShowDetails): string | null {
@@ -128,7 +124,8 @@ function HeroSlideText({
   tint: string;
   mode: "enter" | "exit";
 }) {
-  const title = displayTitle(show);
+  const language = useTitleLanguage();
+  const title = displayTitle(show, language);
   const words = title.split(" ");
   const meta = metaLine(show);
   const airing = nextEpisodeLine(show);
@@ -220,6 +217,7 @@ function HomeHeroSkeleton() {
 }
 
 export function HomeHeroCarousel({ onTintChange }: { onTintChange?: (color: string) => void }) {
+  const language = useTitleLanguage();
   const navigate = useNavigate();
   const [slides, setSlides] = useState<AniListShowDetails[]>([]);
   const [loading, setLoading] = useState(true);
@@ -413,7 +411,7 @@ export function HomeHeroCarousel({ onTintChange }: { onTintChange?: (color: stri
           className="flex max-w-xl flex-1 flex-col gap-5 xl:max-w-2xl"
           role="group"
           aria-roledescription="slide"
-          aria-label={`${activeIndex + 1} of ${slides.length}: ${displayTitle(active)}`}
+          aria-label={`${activeIndex + 1} of ${slides.length}: ${displayTitle(active, language)}`}
         >
           {/*
             Fixed-height stage, bottom-anchored: titles of any length never push the
@@ -458,7 +456,7 @@ export function HomeHeroCarousel({ onTintChange }: { onTintChange?: (color: stri
               onClick={() =>
                 void navigate({
                   pathname: "/search",
-                  search: `?q=${encodeURIComponent(displayTitle(active))}`,
+                  search: `?q=${encodeURIComponent(displayTitle(active, language))}`,
                 })
               }
               className="h-11 gap-2 rounded-full px-5 text-foreground/80 hover:text-foreground"
@@ -537,9 +535,11 @@ export function HomeHeroCarousel({ onTintChange }: { onTintChange?: (color: stri
                     role="tab"
                     aria-selected={isActive}
                     aria-label={
-                      isActive ? `Now showing ${displayTitle(show)}` : `Show ${displayTitle(show)}`
+                      isActive
+                        ? `Now showing ${displayTitle(show, language)}`
+                        : `Show ${displayTitle(show, language)}`
                     }
-                    title={displayTitle(show)}
+                    title={displayTitle(show, language)}
                     onClick={() => goTo(index)}
                     data-pos={position}
                     className="oa-rail-slot group/poster text-left"
@@ -612,8 +612,8 @@ export function HomeHeroCarousel({ onTintChange }: { onTintChange?: (color: stri
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  aria-label={`Show ${displayTitle(show)}`}
-                  title={displayTitle(show)}
+                  aria-label={`Show ${displayTitle(show, language)}`}
+                  title={displayTitle(show, language)}
                   onClick={() => goTo(i)}
                   className={cn(
                     "relative h-1.5 overflow-hidden rounded-full bg-foreground/25 transition-[width,background-color] duration-300 hover:bg-foreground/50",

@@ -1,5 +1,5 @@
 import { FolderOpen } from "lucide-react";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AniListConnectDialog } from "@/renderer/components/anilist-connect-dialog";
 import { MalIntegration } from "@/renderer/components/mal-integration";
@@ -26,6 +26,12 @@ import {
   subtitleCueStyle,
   useSubtitlePreferences,
 } from "@/renderer/lib/subtitle-preferences";
+import {
+  TITLE_LANGUAGE_OPTIONS,
+  availableTitleLanguages,
+  updateTitlePreferences,
+  useTitleLanguage,
+} from "@/renderer/lib/title-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type { NotificationSettings } from "@/shared/notification-types";
 import {
@@ -34,6 +40,7 @@ import {
   isStreamProviderName,
 } from "@/shared/stream-providers";
 import type { AniListIntegrationStatus, AppProcessMetric, StreamProvider } from "@/shared/types";
+import { isTitleLanguage } from "@/shared/utils/title";
 
 /**
  * Live memory and CPU per Electron process. Polls every 2s only while it's on
@@ -367,6 +374,14 @@ export function SettingsPage() {
   const incognitoEnabled = useIncognito();
   const [incognitoBusy, setIncognitoBusy] = useState(false);
   const [playerPrefs, updatePlayerPrefs] = usePlayerPreferences();
+  const titleLanguage = useTitleLanguage();
+  // Titles come from AniList whenever a show has an AniList id, so every language is
+  // normally offered; the list is still driven by the helper (AniList + active source).
+  // A saved language that isn't offered stays selected; display falls back per title.
+  const titleLanguageChoices = useMemo(() => {
+    const choices = availableTitleLanguages(activeStreamProvider);
+    return choices.includes(titleLanguage) ? choices : [...choices, titleLanguage];
+  }, [activeStreamProvider, titleLanguage]);
 
   const [downloadSettings, setDownloadSettings] = useState<{
     defaultDirectory: string;
@@ -812,6 +827,47 @@ export function SettingsPage() {
           </p>
         </div>
         <ThemePicker className="sm:shrink-0" />
+      </section>
+
+      <section className="rounded-xl border border-border p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1 min-w-0">
+          <h2 className="text-sm font-medium">Title language</h2>
+          <p id="title-language-help" className="text-xs text-muted-foreground">
+            How anime titles are shown across MUX. If a title isn&apos;t available in your chosen
+            language, MUX shows the next best one.
+          </p>
+        </div>
+        <Select
+          value={titleLanguage}
+          onValueChange={(value) => {
+            if (isTitleLanguage(value)) updateTitlePreferences({ titleLanguage: value });
+          }}
+        >
+          <SelectTrigger
+            className="h-9 w-full sm:w-[220px] sm:shrink-0"
+            aria-label="Title language"
+            aria-describedby="title-language-help"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {titleLanguageChoices.map((language) => (
+              <SelectItem
+                key={language}
+                value={language}
+                aria-label={`${TITLE_LANGUAGE_OPTIONS[language].label}, ${TITLE_LANGUAGE_OPTIONS[language].example}`}
+              >
+                <span>{TITLE_LANGUAGE_OPTIONS[language].label}</span>{" "}
+                <span
+                  lang={language === "native" ? "ja" : undefined}
+                  className="text-xs text-muted-foreground"
+                >
+                  {TITLE_LANGUAGE_OPTIONS[language].example}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </section>
 
       <section className="rounded-xl border border-border p-5 flex flex-col gap-5">

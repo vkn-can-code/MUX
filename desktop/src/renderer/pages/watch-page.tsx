@@ -11,6 +11,7 @@ import { WatchVideoPlayerShell } from "@/renderer/components/player/watch-video-
 import { Button } from "@/renderer/components/ui/button";
 import { useGoBack } from "@/renderer/hooks/use-go-back";
 import { usePlayerPreferences, watchedRatio } from "@/renderer/lib/player-preferences";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import type { PartyEpisode } from "@/renderer/lib/watch-party";
 import type { DownloadItem } from "@/shared/download-types";
 import type { SkipTimeSegment } from "@/shared/skip-times-types";
@@ -22,6 +23,7 @@ import {
 } from "@/shared/stream-providers";
 import type { AniListMediaListStatus, Episode, HistoryEntry } from "@/shared/types";
 import { isHlsPlaylistUrl } from "@/shared/utils/hls-url";
+import { pickTitle } from "@/shared/utils/title";
 
 import { type RichShowDetails, useShowDetails } from "../hooks/use-show-details";
 
@@ -738,12 +740,14 @@ export function WatchPage() {
     };
   }, [playUrl, currentEpisode, skipMediaId, videoDurationSec]);
 
-  const mediaSessionTitle =
-    showDetails?.title.english ??
-    showDetails?.title.romaji ??
-    episode?.title.english ??
-    episode?.title.romanji ??
-    "MUX";
+  const titleLanguage = useTitleLanguage();
+  /** Show titles (AniList first, then the episode's stored titles), every variant kept. */
+  const mergedTitle = {
+    english: showDetails?.title.english ?? episode?.title.english,
+    romaji: showDetails?.title.romaji ?? episode?.title.romanji,
+    native: showDetails?.title.native ?? episode?.title.native,
+  };
+  const mediaSessionTitle = pickTitle(mergedTitle, titleLanguage, "MUX");
   const mediaSessionArtwork =
     showDetails?.coverImage ?? showDetails?.bannerImage ?? episode?.thumbnail ?? null;
 
@@ -1115,15 +1119,10 @@ export function WatchPage() {
     );
   }
 
-  const displayName =
-    showDetails?.title.english ??
-    showDetails?.title.romaji ??
-    showDetails?.title.native ??
-    episode.title.english ??
-    episode.title.romanji ??
-    episode.title.native ??
-    "Unknown";
-  displayNameRef.current = displayName;
+  const displayName = pickTitle(mergedTitle, titleLanguage, "Unknown");
+  /** Stable English-first title: the key for downloads, whatever the display language. */
+  const storageName = pickTitle(mergedTitle, "english", "Unknown");
+  displayNameRef.current = storageName;
 
   useEffect(() => {
     let cancelled = false;
@@ -1133,7 +1132,7 @@ export function WatchPage() {
         if (!cancelled) {
           const found = items.find(
             (d) =>
-              d.showTitle === displayName &&
+              d.showTitle === storageName &&
               d.episodeIndex === currentEpisode &&
               d.mode === playbackMode
           );
@@ -1146,7 +1145,7 @@ export function WatchPage() {
     void syncDownloads();
     const unsubscribe = window.download.onProgress((item) => {
       if (
-        item.showTitle === displayName &&
+        item.showTitle === storageName &&
         item.episodeIndex === currentEpisode &&
         item.mode === playbackMode
       ) {
@@ -1157,7 +1156,7 @@ export function WatchPage() {
       cancelled = true;
       unsubscribe();
     };
-  }, [displayName, currentEpisode, playbackMode]);
+  }, [storageName, currentEpisode, playbackMode]);
 
   const handleDownload = useCallback(async () => {
     const stream = activeStreamRef.current;
@@ -1174,7 +1173,7 @@ export function WatchPage() {
             episode: lastHistoryEntryRef.current.episode,
           }
         : undefined,
-      showTitle: displayName,
+      showTitle: storageName,
       episodeIndex: currentEpisode,
       mode: playbackMode,
       url: stream.url,
@@ -1191,6 +1190,7 @@ export function WatchPage() {
     showDetails?.coverImage,
     showDetails?.bannerImage,
     displayName,
+    storageName,
     currentEpisode,
     playbackMode,
   ]);

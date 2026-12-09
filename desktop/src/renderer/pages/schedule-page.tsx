@@ -13,6 +13,7 @@ import {
   resolveProviderForAniListMedia,
   showPathForResolved,
 } from "@/renderer/lib/anilist-helpers";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type { AniListAiringScheduleItem } from "@/shared/types";
 
@@ -119,6 +120,7 @@ function ScheduleSkeleton() {
 }
 
 export function SchedulePage() {
+  const titleLanguage = useTitleLanguage();
   const navigate = useNavigate();
   const now = useNow();
   const { status: anilistStatus } = useAniListStatus();
@@ -200,7 +202,7 @@ export function SchedulePage() {
         resolved ? showPathForResolved(item.media.id, resolved) : `/show/${item.media.id}`
       );
     } catch {
-      setError(`Couldn't open "${anilistMediaTitle(item.media)}". Try again.`);
+      setError(`Couldn't open "${anilistMediaTitle(item.media, titleLanguage)}". Try again.`);
     } finally {
       setOpeningId(null);
     }
@@ -358,7 +360,7 @@ export function SchedulePage() {
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="truncate font-medium group-hover:text-primary">
-                        {anilistMediaTitle(item.media)}
+                        {anilistMediaTitle(item.media, titleLanguage)}
                       </span>
                       <span className="text-xs text-muted-foreground">
                         Episode {item.episode}

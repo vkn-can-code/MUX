@@ -50,6 +50,7 @@ import {
 } from "@/renderer/lib/anilist-helpers";
 import { queueDownloads } from "@/renderer/lib/download-queue";
 import { watchedRatio } from "@/renderer/lib/player-preferences";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import { cn } from "@/renderer/lib/utils";
 import { isStreamProviderEnabled, isStreamProviderName } from "@/shared/stream-providers";
 import type {
@@ -58,6 +59,7 @@ import type {
   HistoryEntry,
   Show,
 } from "@/shared/types";
+import { pickTitle } from "@/shared/utils/title";
 
 const SHOW_DETAILS_EPISODE_SKELETON_COUNT = 8;
 
@@ -287,12 +289,10 @@ export function ShowDetailsPage() {
     ]
   );
 
-  const displayName =
-    details?.title.english ??
-    details?.title.romaji ??
-    details?.title.native ??
-    anime?.name ??
-    "Unknown";
+  const titleLanguage = useTitleLanguage();
+  const displayName = pickTitle(details?.title, titleLanguage, anime?.name ?? "Unknown");
+  /** Stable (English-first) title used as the key for downloads, whatever the display language. */
+  const storageName = pickTitle(details?.title, "english", anime?.name ?? "Unknown");
   const subEpisodes = episodesByMode.sub.status === "loaded" ? episodesByMode.sub.episodes : [];
   const dubEpisodes = episodesByMode.dub.status === "loaded" ? episodesByMode.dub.episodes : [];
   const hasSub = subEpisodes.length > 0;
@@ -364,7 +364,7 @@ export function ShowDetailsPage() {
         if (!cancelled) {
           const next: Record<string, "downloading" | "completed" | "error"> = {};
           for (const d of all) {
-            if (d.showTitle === displayName) {
+            if (d.showTitle === storageName) {
               next[`${d.mode}-${d.episodeIndex}`] =
                 d.status === "completed"
                   ? "completed"
@@ -381,7 +381,7 @@ export function ShowDetailsPage() {
     };
     void sync();
     const unsub = window.download.onProgress((item) => {
-      if (item.showTitle === displayName) {
+      if (item.showTitle === storageName) {
         setDownloadMap((prev) => ({
           ...prev,
           [`${item.mode}-${item.episodeIndex}`]:
@@ -397,7 +397,7 @@ export function ShowDetailsPage() {
       cancelled = true;
       unsub();
     };
-  }, [displayName]);
+  }, [storageName]);
 
   const handleDownloadEpisode = useCallback(
     async (
@@ -438,7 +438,7 @@ export function ShowDetailsPage() {
                   },
                 }
               : undefined,
-          showTitle: displayName,
+          showTitle: storageName,
           episodeIndex: Number(episodeNumber),
           mode,
           url: res.url,
@@ -460,7 +460,7 @@ export function ShowDetailsPage() {
       details?.bannerImage,
       id,
       anime?.providerId,
-      displayName,
+      storageName,
     ]
   );
 
@@ -542,13 +542,15 @@ export function ShowDetailsPage() {
       const resolved = await resolveProviderForAniListMedia(season.media);
       if (!resolved) {
         setSeasonError(
-          `"${anilistMediaTitle(season.media)}" isn't available from your stream source.`
+          `"${anilistMediaTitle(season.media, titleLanguage)}" isn't available from your stream source.`
         );
         return;
       }
       void navigate(showPathForResolved(season.media.id, resolved));
     } catch {
-      setSeasonError(`Couldn't open "${anilistMediaTitle(season.media)}". Try again.`);
+      setSeasonError(
+        `Couldn't open "${anilistMediaTitle(season.media, titleLanguage)}". Try again.`
+      );
     } finally {
       setOpeningSeasonId(null);
     }
@@ -587,7 +589,7 @@ export function ShowDetailsPage() {
               {season.media.seasonYear ? `, ${season.media.seasonYear}` : ""}
             </span>
             <span className="line-clamp-2 text-sm font-medium group-hover:text-primary">
-              {anilistMediaTitle(season.media)}
+              {anilistMediaTitle(season.media, titleLanguage)}
             </span>
           </span>
         </button>
@@ -674,8 +676,8 @@ export function ShowDetailsPage() {
     });
     queueDownloads(
       items.map((item) => ({
-        key: `${displayName}|${options.mode}-${item.episode}`,
-        showTitle: displayName,
+        key: `${storageName}|${options.mode}-${item.episode}`,
+        showTitle: storageName,
         episodeIndex: Number(item.episode),
         mode: options.mode,
         thumbnail: item.thumbnail ?? details?.coverImage ?? null,

@@ -1,5 +1,6 @@
 import { type StreamProviderName, getEnabledStreamProviders } from "@/shared/stream-providers";
 import type { AniListListMedia, AniListMediaListStatus } from "@/shared/types";
+import { type TitleLanguage, pickTitle } from "@/shared/utils/title";
 
 /** AniList descriptions often include `<br>`, `<i>`, etc. Strip tags for plain text UI. */
 export function stripAniListDescription(html: string | null | undefined): string {
@@ -11,14 +12,11 @@ export function stripAniListDescription(html: string | null | undefined): string
     .trim();
 }
 
-export function anilistMediaTitle(media: AniListListMedia): string {
-  return (
-    media.title?.userPreferred ??
-    media.title?.english ??
-    media.title?.romaji ??
-    media.title?.native ??
-    `Anime #${media.id}`
-  );
+export function anilistMediaTitle(
+  media: AniListListMedia,
+  language: TitleLanguage = "english"
+): string {
+  return pickTitle(media.title, language, `Anime #${media.id}`);
 }
 
 export function anilistCoverUrl(media: AniListListMedia): string | null {

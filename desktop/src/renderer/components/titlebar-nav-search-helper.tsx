@@ -17,8 +17,10 @@ import {
   resolveProviderForAniListMedia,
   showPathForResolved,
 } from "@/renderer/lib/anilist-helpers";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type { AniListShowDetails } from "@/shared/types";
+import { type TitleLanguage, pickTitle } from "@/shared/utils/title";
 
 import { Button } from "./ui/button";
 
@@ -111,8 +113,8 @@ function saveRecent(query: string): string[] {
   return next;
 }
 
-function showTitle(media: AniListShowDetails): string {
-  return media.title?.english ?? media.title?.userPreferred ?? media.title?.romaji ?? "Untitled";
+function showTitle(media: AniListShowDetails, language: TitleLanguage): string {
+  return pickTitle(media.title, language, "Untitled");
 }
 
 function showMeta(media: AniListShowDetails): string {
@@ -146,6 +148,7 @@ type SuggestionItem =
  * ⌘K / Ctrl+K focuses it from anywhere. Hidden on the Search page (it has its own bar).
  */
 export function TitlebarSearch() {
+  const language = useTitleLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -246,7 +249,7 @@ export function TitlebarSearch() {
         void navigate(showPathForResolved(media.id, resolved));
         inputRef.current?.blur();
       } else {
-        goSearch(showTitle(media));
+        goSearch(showTitle(media, language));
       }
     } finally {
       setOpeningId(null);
@@ -395,7 +398,7 @@ export function TitlebarSearch() {
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-sm font-medium">
-                          {showTitle(item.media)}
+                          {showTitle(item.media, language)}
                         </span>
                         <span className="truncate text-xs text-muted-foreground">
                           {showMeta(item.media)}

@@ -5,11 +5,16 @@ import { useNavigate } from "react-router-dom";
 import { FallbackImage } from "@/renderer/components/fallback-image";
 import { readOfflineProgress, resumeTarget } from "@/renderer/lib/offline-progress";
 import { watchedRatio } from "@/renderer/lib/player-preferences";
+import { downloadDisplayTitle, useTitleLanguage } from "@/renderer/lib/title-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type { DownloadItem } from "@/shared/download-types";
+import type { TitleLanguage } from "@/shared/utils/title";
 
 interface ShowGroup {
+  /** Grouping key (the stored show title). */
   title: string;
+  /** Display title in the preferred language. */
+  label: string;
   cover: string | null;
   episodes: DownloadItem[];
   bytes: number;
@@ -23,12 +28,19 @@ function formatSize(bytes: number): string {
 }
 
 /** Groups finished downloads by show, newest activity first. */
-function groupByShow(items: DownloadItem[]): ShowGroup[] {
+function groupByShow(items: DownloadItem[], language: TitleLanguage): ShowGroup[] {
   const map = new Map<string, ShowGroup>();
   for (const item of items) {
     const group =
       map.get(item.showTitle) ??
-      ({ title: item.showTitle, cover: null, episodes: [], bytes: 0, latest: 0 } as ShowGroup);
+      ({
+        title: item.showTitle,
+        label: downloadDisplayTitle(item, language),
+        cover: null,
+        episodes: [],
+        bytes: 0,
+        latest: 0,
+      } as ShowGroup);
     group.episodes.push(item);
     group.bytes += item.downloadedBytes ?? 0;
     group.cover ??= item.thumbnail ?? null;
@@ -57,12 +69,13 @@ function EpisodeRow({
   onReveal: () => void;
   onRemove: () => void;
 }) {
+  const language = useTitleLanguage();
   return (
     <li className="group flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-foreground/[0.05]">
       <button
         type="button"
         onClick={onPlay}
-        aria-label={`Play ${item.showTitle} episode ${item.episodeIndex}`}
+        aria-label={`Play ${downloadDisplayTitle(item, language)} episode ${item.episodeIndex}`}
         className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-lg bg-muted ring-1 ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <FallbackImage
@@ -81,7 +94,9 @@ function EpisodeRow({
       </button>
       <div className="min-w-0 flex-1">
         {showTitle ? (
-          <p className="truncate text-xs text-muted-foreground">{item.showTitle}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {downloadDisplayTitle(item, language)}
+          </p>
         ) : null}
         <p className="text-sm font-medium">Episode {item.episodeIndex}</p>
         <p className="text-xs text-muted-foreground">
@@ -141,7 +156,8 @@ export function DownloadLibrary({
   const [view, setView] = useState<"titles" | "all">("titles");
   const [openShow, setOpenShow] = useState<string | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
-  const groups = useMemo(() => groupByShow(items), [items]);
+  const language = useTitleLanguage();
+  const groups = useMemo(() => groupByShow(items, language), [items, language]);
   const allEpisodes = useMemo(
     () =>
       [...items].sort((a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt)),
@@ -279,7 +295,7 @@ export function DownloadLibrary({
               <FallbackImage sources={[selected.cover]} className="h-full w-full object-cover" />
             </span>
             <div className="min-w-0">
-              <h3 className="text-2xl font-semibold leading-tight">{selected.title}</h3>
+              <h3 className="text-2xl font-semibold leading-tight">{selected.label}</h3>
               <p className="mt-1 text-sm text-muted-foreground">
                 {selected.episodes.length} downloaded episode
                 {selected.episodes.length === 1 ? "" : "s"}
@@ -310,7 +326,7 @@ export function DownloadLibrary({
                   </span>
                 </span>
                 <span className="mt-2 line-clamp-2 text-sm font-medium leading-snug group-hover:text-primary">
-                  {g.title}
+                  {g.label}
                 </span>
                 <span className="text-xs text-muted-foreground">{formatSize(g.bytes)}</span>
               </button>

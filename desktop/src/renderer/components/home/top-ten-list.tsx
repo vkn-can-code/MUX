@@ -3,11 +3,13 @@ import React from "react";
 import { FallbackImage } from "@/renderer/components/fallback-image";
 import { Skeleton } from "@/renderer/components/ui/skeleton";
 import { useRevealOnce } from "@/renderer/hooks/use-reveal-once";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type { AniListShowDetails } from "@/shared/types";
+import { type TitleLanguage, pickTitle } from "@/shared/utils/title";
 
-export function showTitle(show: AniListShowDetails): string {
-  return show.title?.english ?? show.title?.userPreferred ?? show.title?.romaji ?? "Untitled";
+export function showTitle(show: AniListShowDetails, language: TitleLanguage): string {
+  return pickTitle(show.title, language, "Untitled");
 }
 
 /**
@@ -24,6 +26,7 @@ export function TopTenList({
   openingId: number | null;
   onOpen: (show: AniListShowDetails) => void;
 }) {
+  const language = useTitleLanguage();
   const { ref, reveal, inView } = useRevealOnce<HTMLOListElement>(shows != null);
   if (shows == null) {
     return (
@@ -43,7 +46,7 @@ export function TopTenList({
       className="flex flex-col px-2 py-2"
     >
       {shows.map((show, i) => {
-        const title = showTitle(show);
+        const title = showTitle(show, language);
         const score = show.averageScore ? (show.averageScore / 10).toFixed(1) : null;
         const opening = openingId === show.id;
         return (

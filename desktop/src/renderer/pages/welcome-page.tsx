@@ -20,6 +20,7 @@ import {
   showPathForResolved,
 } from "@/renderer/lib/anilist-helpers";
 import { watchedRatio } from "@/renderer/lib/player-preferences";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type {
   AniListAiringScheduleItem,
@@ -27,6 +28,7 @@ import type {
   Episode,
   HistoryEntry,
 } from "@/shared/types";
+import { type TitleLanguage, pickTitle } from "@/shared/utils/title";
 
 const RECENT_PAGE_SIZE = 18;
 
@@ -99,13 +101,8 @@ function RowSkeleton({ className, count = 6 }: { className: string; count?: numb
   );
 }
 
-function episodeTitle(entry: HistoryEntry): string {
-  return (
-    entry.episode.title.english ??
-    entry.episode.title.romanji ??
-    entry.episode.title.native ??
-    "Untitled"
-  );
+function episodeTitle(entry: HistoryEntry, language: TitleLanguage): string {
+  return pickTitle(entry.episode.title, language, "Untitled");
 }
 
 /**
@@ -145,7 +142,8 @@ function ContinueCard({
           : minutesLeft <= 1
             ? "Almost done"
             : `${minutesLeft} min left`;
-  const title = episodeTitle(entry);
+  const language = useTitleLanguage();
+  const title = episodeTitle(entry, language);
 
   return (
     <div data-carousel-item className="group relative w-80 shrink-0 2xl:w-96">
@@ -210,8 +208,8 @@ function ContinueCard({
   );
 }
 
-function episodeTitleOf(episode: Episode): string {
-  return episode.title.english ?? episode.title.romanji ?? episode.title.native ?? "Untitled";
+function episodeTitleOf(episode: Episode, language: TitleLanguage): string {
+  return pickTitle(episode.title, language, "Untitled");
 }
 
 function episodeKeyOf(episode: Episode): string {
@@ -235,7 +233,8 @@ function NewEpisodeLead({
   watching: boolean;
   onOpen: () => void;
 }) {
-  const title = episodeTitleOf(episode);
+  const language = useTitleLanguage();
+  const title = episodeTitleOf(episode, language);
   return (
     <button
       type="button"
@@ -317,7 +316,8 @@ function NewEpisodeRow({
   onOpen: () => void;
   className?: string;
 }) {
-  const title = episodeTitleOf(episode);
+  const language = useTitleLanguage();
+  const title = episodeTitleOf(episode, language);
   return (
     <li className={className}>
       <button

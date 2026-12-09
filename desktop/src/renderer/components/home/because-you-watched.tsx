@@ -4,8 +4,10 @@ import { FallbackImage } from "@/renderer/components/fallback-image";
 import { showTitle } from "@/renderer/components/home/top-ten-list";
 import { HorizontalCarousel } from "@/renderer/components/horizontal-carousel";
 import { Skeleton } from "@/renderer/components/ui/skeleton";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type { AniListShowDetails, HistoryEntry } from "@/shared/types";
+import { type TitleLanguage, pickTitle } from "@/shared/utils/title";
 
 const MAX_SOURCES = 3;
 
@@ -25,9 +27,8 @@ function franchiseKey(title: string): string {
     .trim();
 }
 
-function sourceTitle(entry: HistoryEntry): string {
-  const t = entry.episode.title;
-  return t.english || t.romanji || t.native || "this show";
+function sourceTitle(entry: HistoryEntry, language: TitleLanguage): string {
+  return pickTitle(entry.episode.title, language, "this show");
 }
 
 /**
@@ -43,11 +44,12 @@ export function BecauseYouWatched({
   openingId: number | null;
   onOpen: (show: AniListShowDetails) => void;
 }) {
+  const language = useTitleLanguage();
   const sources = useMemo<RecommendationSource[]>(() => {
     const out: RecommendationSource[] = [];
     for (const entry of recentlyWatched) {
       const id = Number(entry.episode.id);
-      const title = sourceTitle(entry);
+      const title = sourceTitle(entry, language);
       // Seasons of one show ("X" and "X Season 2") count once: the most recent.
       const franchise = franchiseKey(title);
       if (
@@ -60,7 +62,7 @@ export function BecauseYouWatched({
       if (out.length >= MAX_SOURCES) break;
     }
     return out;
-  }, [recentlyWatched]);
+  }, [recentlyWatched, language]);
 
   /** Every show in the recent history, so picks don't suggest what's already watched. */
   const watchedIds = useMemo(
@@ -177,7 +179,8 @@ function PosterCard({
   opening: boolean;
   onOpen: () => void;
 }) {
-  const title = showTitle(show);
+  const language = useTitleLanguage();
+  const title = showTitle(show, language);
   const detail = [show.seasonYear, show.format === "TV" ? null : show.format?.replace(/_/g, " ")]
     .filter(Boolean)
     .join(", ");

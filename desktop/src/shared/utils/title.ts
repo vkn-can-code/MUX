@@ -68,11 +68,19 @@ export function normalizeTitle(title: TitleInput | null | undefined): Normalized
   return out;
 }
 
+/** Per-preference fallback order (design-spec NEX-12 §3). */
+export const TITLE_FALLBACK_ORDER: Record<TitleLanguage, readonly TitleLanguage[]> = {
+  english: ["english", "romaji", "native"],
+  romaji: ["romaji", "english", "native"],
+  native: ["native", "romaji", "english"],
+};
+
 const KNOWN_KEYS = new Set(["english", "romaji", "romanji", "native"]);
 
 /**
  * Pick a display title in the preferred language.
- * Order: preferred -> English -> Romaji -> Native -> any other non-empty string
+ * Order (per preference, see TITLE_FALLBACK_ORDER): English -> Romaji -> Native;
+ * Romaji -> English -> Native; Native -> Romaji -> English; then any other non-empty string
  * field -> `fallback` -> "".
  */
 export function pickTitle(
@@ -81,7 +89,7 @@ export function pickTitle(
   fallback?: string | null
 ): string {
   const normalized = normalizeTitle(title);
-  const order: TitleLanguage[] = [preferred, ...TITLE_LANGUAGES.filter((l) => l !== preferred)];
+  const order = TITLE_FALLBACK_ORDER[preferred] ?? TITLE_FALLBACK_ORDER.english;
   for (const language of order) {
     const value = normalized[language];
     if (value) return value;

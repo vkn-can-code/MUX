@@ -13,8 +13,10 @@ import {
 } from "@/renderer/components/ui/dropdown-menu";
 import { Skeleton } from "@/renderer/components/ui/skeleton";
 import { useResumeHistoryEntry } from "@/renderer/hooks/use-resume-history-entry";
+import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import { cn } from "@/renderer/lib/utils";
 import type { HistoryEntry } from "@/shared/types";
+import { type TitleLanguage, pickTitle } from "@/shared/utils/title";
 
 const HISTORY_SKELETON_ROWS = 8;
 
@@ -102,9 +104,8 @@ function formatStatDurationMs(ms: number): string {
   return `${m}m`;
 }
 
-function animeTitle(entry: HistoryEntry): string {
-  const t = entry.episode.title;
-  return t.english ?? t.romanji ?? t.native ?? entry.episode.id;
+function animeTitle(entry: HistoryEntry, language: TitleLanguage): string {
+  return pickTitle(entry.episode.title, language, entry.episode.id);
 }
 
 function HistoryStatsSkeleton() {
@@ -226,6 +227,7 @@ function formatWatchedAt(ts: number): string {
 }
 
 export function HistoryPage() {
+  const titleLanguage = useTitleLanguage();
   const navigate = useNavigate();
   const { resumeHistoryEntry, disabledProviderDialog } = useResumeHistoryEntry();
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
@@ -350,7 +352,9 @@ export function HistoryPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3 font-medium min-w-0 max-w-0 align-middle">
-                        <span className="line-clamp-2 leading-snug">{animeTitle(entry)}</span>
+                        <span className="line-clamp-2 leading-snug">
+                          {animeTitle(entry, titleLanguage)}
+                        </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap align-middle">
                         {entry.episode.index}
@@ -380,7 +384,7 @@ export function HistoryPage() {
                               size="icon"
                               className="text-muted-foreground"
                               disabled={busy}
-                              aria-label={`Actions for ${animeTitle(entry)}`}
+                              aria-label={`Actions for ${animeTitle(entry, titleLanguage)}`}
                             >
                               <MoreHorizontal className="h-4 w-4" />
                             </Button>

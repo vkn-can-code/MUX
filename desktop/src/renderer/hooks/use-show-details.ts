@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { StreamProviderName } from "@/shared/stream-providers";
 import type { AniListRelatedMedia, AniListShowDetails, ShowDetails } from "@/shared/types";
+import { pickTitle } from "@/shared/utils/title";
 
 type AnimeMode = "sub" | "dub";
 
@@ -139,11 +140,18 @@ function canonicalizeRichShowDetails(
     streamDetails.thumbnail ??
     null;
 
+  const hasAniListTitle = Boolean(
+    aniListDetails?.title?.english || aniListDetails?.title?.romaji || aniListDetails?.title?.native
+  );
+
   return {
     id: mediaId != null ? String(mediaId) : streamDetails.id,
     providerId: streamDetails.providerId,
     title: {
-      english: aniListDetails?.title?.english ?? streamDetails.name ?? null,
+      // Stream-source names can be romaji labelled as English, so they only fill in
+      // when AniList has no title at all (the display fallback is pickTitle's job).
+      english:
+        aniListDetails?.title?.english ?? (hasAniListTitle ? null : (streamDetails.name ?? null)),
       romaji: aniListDetails?.title?.romaji ?? null,
       native: aniListDetails?.title?.native ?? null,
     },
@@ -204,7 +212,7 @@ export function useShowDetails(
           const placeholder: ShowDetails = {
             id: String(aniListOnlyId),
             providerId: "",
-            name: aniList.title?.english ?? aniList.title?.romaji ?? "",
+            name: pickTitle(aniList.title),
             thumbnail: null,
             type: "",
           };
