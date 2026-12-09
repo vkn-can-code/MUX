@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { StreamProviderName } from "@/shared/stream-providers";
 import type { AniListRelatedMedia, AniListShowDetails, ShowDetails } from "@/shared/types";
+import { asPositiveInt, resolveAniListMediaId } from "@/shared/utils/anilist-id";
 import { canonicalShowTitle, pickTitle } from "@/shared/utils/title";
 
 type AnimeMode = "sub" | "dub";
@@ -79,37 +80,6 @@ function parseEpisodeIndex(episode: string, fallbackIndex: number): number {
 function normalizeEpisodeTitle(title?: string | null): string | null {
   if (!title) return null;
   return title.replace(/^episode\s*\d+\s*-\s*/i, "").trim();
-}
-
-function asPositiveInt(value: unknown): number | null {
-  const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isInteger(n) || n <= 0) return null;
-  return n;
-}
-
-/**
- * Resolve an AniList media id from stream details / route ids.
- * Never treat a provider-native id as AniList (e.g. anidb.app numeric ids collide).
- */
-function resolveAniListMediaId(
-  animeId: string | undefined,
-  providerId: string | undefined,
-  streamDetails: ShowDetails
-): number | null {
-  const fromExplicit = asPositiveInt(streamDetails.anilistId);
-  if (fromExplicit != null) return fromExplicit;
-
-  const streamId = asPositiveInt(streamDetails.id);
-  if (streamId != null && streamDetails.id !== streamDetails.providerId) {
-    return streamId;
-  }
-
-  const fromParam = asPositiveInt(animeId);
-  if (fromParam != null && animeId !== providerId && animeId !== streamDetails.providerId) {
-    return fromParam;
-  }
-
-  return null;
 }
 
 function mapRichEpisodes(

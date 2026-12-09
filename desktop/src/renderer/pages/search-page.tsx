@@ -25,10 +25,7 @@ import {
 import { Skeleton } from "@/renderer/components/ui/skeleton";
 import { useDebouncedValue } from "@/renderer/hooks/use-debounced-value";
 import { useWelcomeSearch } from "@/renderer/hooks/use-welcome-search";
-import {
-  searchResultAniListId,
-  searchResultDisplayTitle,
-} from "@/renderer/lib/anilist-title-cache";
+import { searchResultDisplayTitle } from "@/renderer/lib/anilist-title-cache";
 import { useTitleLanguage } from "@/renderer/lib/title-preferences";
 import {
   SEARCH_FILTER_ANY_VALUE,
@@ -172,11 +169,14 @@ export function SearchPage() {
     };
   }, []);
 
-  const { results, loading, error, aniListTitles } = useWelcomeSearch(debouncedQuery, {
-    // Wait for provider filter defs so the first search isn't unfiltered then filtered.
-    loadLatestWhenEmpty: filtersReady,
-    filters: filtersReady ? filters : undefined,
-  });
+  const { results, loading, error, aniListTitles, aniListIdFor } = useWelcomeSearch(
+    debouncedQuery,
+    {
+      // Wait for provider filter defs so the first search isn't unfiltered then filtered.
+      loadLatestWhenEmpty: filtersReady,
+      filters: filtersReady ? filters : undefined,
+    }
+  );
 
   const setFilterValue = useCallback((key: string, value: string) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
@@ -289,7 +289,7 @@ export function SearchPage() {
             coverUrl: show.thumbnail,
             title: searchResultDisplayTitle(
               show,
-              aniListTitles[searchResultAniListId(show) ?? -1],
+              aniListTitles[aniListIdFor(show) ?? -1],
               titleLanguage
             ),
             subtitle: `Episode ${show.availableEpisodes?.sub ?? 0} · ${getAvailabilityLabel(show)}`,

@@ -1,5 +1,6 @@
 import { forEachWithConcurrency } from "@/renderer/lib/for-each-with-concurrency";
 import type { ShowSearchResult } from "@/shared/types";
+import { resolveAniListMediaId } from "@/shared/utils/anilist-id";
 import {
   type TitleInput,
   type TitleLanguage,
@@ -22,6 +23,63 @@ export function searchResultAniListId(
   const n = Number(show.id);
   if (!Number.isInteger(n) || n <= 0) return null;
   return show.id === show.providerId ? null : n;
+}
+
+/** Provider-details id lookups, keyed by `provider:providerId` (null = looked up, none found). */
+const idCache = new Map<string, number | null>();
+const idInflight = new Map<string, Promise<number | null>>();
+
+export function idCacheKey(provider: string, providerId: string): string {
+  return `${provider}:${providerId}`;
+}
+
+export function getCachedProviderAniListId(
+  provider: string,
+  providerId: string
+): number | null | undefined {
+  return idCache.get(idCacheKey(provider, providerId));
+}
+
+async function requestProviderId(provider: string, providerId: string): Promise<number | null> {
+  const key = idCacheKey(provider, providerId);
+  try {
+    // Same call + resolver as the title screen (use-show-details).
+    const details = await window.streamProvider.getShowDetails(providerId);
+    const id = resolveAniListMediaId(undefined, providerId, details);
+    idCache.set(key, id);
+    return id;
+  } catch {
+    return null;
+  } finally {
+    idInflight.delete(key);
+  }
+}
+
+/**
+ * Find the AniList id for search results whose own `id` isn't one, using the provider's
+ * getShowDetails like the title screen. Cached per provider+providerId, concurrency 3.
+ */
+export async function loadProviderAniListIds(
+  provider: string,
+  providerIds: readonly string[],
+  onId: (providerId: string, id: number | null) => void,
+  cancelled: () => boolean
+): Promise<void> {
+  await forEachWithConcurrency([...new Set(providerIds)], CONCURRENCY, async (providerId) => {
+    if (cancelled()) return;
+    const key = idCacheKey(provider, providerId);
+    let id: number | null;
+    if (idCache.has(key)) id = idCache.get(key) ?? null;
+    else {
+      let p = idInflight.get(key);
+      if (p === undefined) {
+        p = requestProviderId(provider, providerId);
+        idInflight.set(key, p);
+      }
+      id = await p;
+    }
+    if (!cancelled()) onId(providerId, id);
+  });
 }
 
 export function getCachedAniListTitle(mediaId: number): TitleInput | null | undefined {

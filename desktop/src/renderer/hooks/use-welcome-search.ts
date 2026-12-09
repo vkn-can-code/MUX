@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   getCachedAniListTitle,
+  getCachedProviderAniListId,
   loadAniListTitles,
+  loadProviderAniListIds,
   searchResultAniListId,
 } from "@/renderer/lib/anilist-title-cache";
 import type { SearchFilterValues } from "@/shared/search-filters";
@@ -26,6 +28,8 @@ export function useWelcomeSearch(debouncedQuery: string, options?: UseWelcomeSea
   const [results, setResults] = useState<ShowSearchResult[]>([]);
   const [loading, setLoading] = useState(() => loadLatestWhenEmpty && debouncedQuery.trim() === "");
   const [error, setError] = useState<string | null>(null);
+  // AniList ids found via provider details, by providerId (null = none exists).
+  const [resolvedIds, setResolvedIds] = useState<Record<string, number | null>>({});
   const [aniListTitles, setAniListTitles] = useState<Record<number, TitleInput | null>>({});
 
   useEffect(() => {
@@ -59,9 +63,43 @@ export function useWelcomeSearch(debouncedQuery: string, options?: UseWelcomeSea
     };
   }, [debouncedQuery, loadLatestWhenEmpty, filtersSerialized]);
 
-  // Enrich results with AniList titles so Search shows the same title as the title screen.
+  // Step 1: results without an AniList id get one the way the title screen does (provider details).
   useEffect(() => {
-    const ids = results.map(searchResultAniListId).filter((id): id is number => id != null);
+    const pending = results.filter((r) => searchResultAniListId(r) == null);
+    if (pending.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      const provider = await window.streamProvider.getActiveProvider().catch(() => "");
+      if (cancelled) return;
+      const known: Record<string, number | null> = {};
+      const missing: string[] = [];
+      for (const r of pending) {
+        const cached = getCachedProviderAniListId(provider, r.providerId);
+        if (cached !== undefined) known[r.providerId] = cached;
+        else missing.push(r.providerId);
+      }
+      if (Object.keys(known).length > 0) setResolvedIds((prev) => ({ ...prev, ...known }));
+      await loadProviderAniListIds(
+        provider,
+        missing,
+        (pid, id) => setResolvedIds((prev) => ({ ...prev, [pid]: id })),
+        () => cancelled
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [results]);
+
+  const aniListIdFor = useCallback(
+    (show: ShowSearchResult): number | null =>
+      searchResultAniListId(show) ?? resolvedIds[show.providerId] ?? null,
+    [resolvedIds]
+  );
+
+  // Step 2: enrich with AniList titles so Search shows the same title as the title screen.
+  useEffect(() => {
+    const ids = results.map(aniListIdFor).filter((id): id is number => id != null);
     const known: Record<number, TitleInput | null> = {};
     const missing: number[] = [];
     for (const id of ids) {
@@ -69,7 +107,7 @@ export function useWelcomeSearch(debouncedQuery: string, options?: UseWelcomeSea
       if (cached !== undefined) known[id] = cached;
       else missing.push(id);
     }
-    setAniListTitles((prev) => ({ ...prev, ...known }));
+    if (Object.keys(known).length > 0) setAniListTitles((prev) => ({ ...prev, ...known }));
     if (missing.length === 0) return;
     let cancelled = false;
     void loadAniListTitles(
@@ -80,7 +118,7 @@ export function useWelcomeSearch(debouncedQuery: string, options?: UseWelcomeSea
     return () => {
       cancelled = true;
     };
-  }, [results]);
+  }, [results, aniListIdFor]);
 
-  return { results, loading, error, aniListTitles };
+  return { results, loading, error, aniListTitles, aniListIdFor };
 }

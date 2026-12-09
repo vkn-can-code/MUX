@@ -116,7 +116,8 @@ export class AnimePaheStreamProvider implements StreamProvider {
       if (!providerId) continue;
       const year = asNumber(r.year);
       results.push({
-        id: asString(r.anilist_id) ?? asString(r.anilist) ?? asString(r.id) ?? providerId,
+        // Never the native numeric `r.id`: it would be mistaken for an AniList id.
+        id: asString(r.anilist_id) ?? asString(r.anilist) ?? providerId,
         providerId,
         title: {
           english: asString(r.title) ?? asString(r.anime_title) ?? asString(r.name) ?? providerId,
@@ -167,6 +168,7 @@ export class AnimePaheStreamProvider implements StreamProvider {
       const index = asNumber(r.episode ?? r.episode_number ?? r.number ?? r.ep);
       if (!providerId || !index) continue;
       episodes.push({
+        // Never the native numeric `r.id`: it would be mistaken for an AniList id.
         id: asString(r.anilist_id) ?? asString(r.anilist) ?? providerId,
         providerId,
         title: {
