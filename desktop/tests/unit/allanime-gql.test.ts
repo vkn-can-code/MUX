@@ -98,7 +98,7 @@ describe("allAnimeGql", () => {
     siteFails();
     const blob = encrypt({ episode: { episodeString: "1" } }, FALLBACK_KEY);
     fetchMock.mockResolvedValueOnce(jsonRes({ data: { tobeparsed: blob } }));
-    const out = (await mod.allAnimeGql({ v: 1 }, "q", "HASH"));
+    const out = await mod.allAnimeGql<{ data: unknown }>({ v: 1 }, "q", "HASH");
     expect(out.data).toEqual({ episode: { episodeString: "1" } });
     const getUrl = new URL(fetchMock.mock.calls[1][0]);
     expect(getUrl.pathname).toBe("/api");
