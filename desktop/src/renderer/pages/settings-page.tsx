@@ -15,6 +15,7 @@ import {
 } from "@/renderer/components/ui/select";
 import { Switch } from "@/renderer/components/ui/switch";
 import { UpdateSettingsSection } from "@/renderer/components/update-prompt";
+import { useAniListStatus } from "@/renderer/hooks/use-anilist-status";
 import { useNotifications } from "@/renderer/hooks/use-notifications";
 import { useOffline } from "@/renderer/hooks/use-offline";
 import { loadIncognito, setIncognito, useIncognito } from "@/renderer/lib/incognito";
@@ -33,7 +34,7 @@ import {
   getEnabledStreamProviders,
   isStreamProviderName,
 } from "@/shared/stream-providers";
-import type { AniListIntegrationStatus, AppProcessMetric, StreamProvider } from "@/shared/types";
+import type { AppProcessMetric, StreamProvider } from "@/shared/types";
 
 /**
  * Live memory and CPU per Electron process. Polls every 2s only while it's on
@@ -347,12 +348,15 @@ function NotificationSettingsSection() {
 }
 
 export function SettingsPage() {
-  const isDevelopment = process.env.NODE_ENV !== "production";
   const [watchHistoryLoading, setWatchHistoryLoading] = useState(true);
   const [hasWatchHistory, setHasWatchHistory] = useState(false);
   const [clearHistoryBusy, setClearHistoryBusy] = useState(false);
-  const [anilistStatus, setAnilistStatus] = useState<AniListIntegrationStatus | null>(null);
-  const [anilistStatusLoading, setAnilistStatusLoading] = useState(true);
+  // Shared with the sidebar: connecting or disconnecting here updates it too.
+  const {
+    status: anilistStatus,
+    loading: anilistStatusLoading,
+    refresh: refreshAnilistStatus,
+  } = useAniListStatus();
   const [anilistConnectOpen, setAnilistConnectOpen] = useState(false);
   const [anilistDisconnectBusy, setAnilistDisconnectBusy] = useState(false);
   const [anilistError, setAnilistError] = useState<string | null>(null);
@@ -428,26 +432,6 @@ export function SettingsPage() {
       cancelled = true;
     };
   }, []);
-
-  const refreshAnilistStatus = useCallback(async () => {
-    setAnilistStatusLoading(true);
-    try {
-      const s = await window.anilist.getStatus();
-      setAnilistStatus(s);
-      setAnilistError(null);
-    } finally {
-      setAnilistStatusLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!isDevelopment) {
-      setAnilistStatusLoading(false);
-      return;
-    }
-
-    void refreshAnilistStatus();
-  }, [isDevelopment, refreshAnilistStatus]);
 
   const onAnilistDisconnect = useCallback(async () => {
     setAnilistDisconnectBusy(true);
@@ -579,7 +563,7 @@ export function SettingsPage() {
             <p className="text-sm text-muted-foreground">
               {anilistStatusLoading
                 ? "…"
-                : anilistStatus?.connected && anilistStatus.username
+                : anilistStatus.connected
                   ? `Signed in as ${anilistStatus.username}.`
                   : "Not connected."}
             </p>
@@ -587,7 +571,7 @@ export function SettingsPage() {
           <div className="flex flex-col gap-2 sm:items-end sm:shrink-0 w-full sm:w-auto">
             <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
               {/* One action at a time: Connect when signed out, Disconnect when signed in. */}
-              {anilistStatus?.connected ? (
+              {anilistStatus.connected ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -621,6 +605,7 @@ export function SettingsPage() {
           open={anilistConnectOpen}
           onOpenChange={setAnilistConnectOpen}
           onConnected={() => {
+            setAnilistError(null);
             void refreshAnilistStatus();
           }}
         />

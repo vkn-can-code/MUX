@@ -1,4 +1,4 @@
-import { app, safeStorage, shell } from "electron";
+import { BrowserWindow, app, safeStorage, shell } from "electron";
 
 import { profileKey } from "@/main/profile-store";
 import { KEYCHAIN_FREE, isLocallySealed, openLocally, sealLocally } from "@/main/secret-store";
@@ -6,7 +6,8 @@ import { appStore } from "@/main/store";
 import type { AniListIntegrationStatus } from "@/shared/types";
 
 import { clearAniListViewerIdCache } from "./anilist-authed-api";
-import { fetchAniListViewerName } from "./anilist-user";
+import { ANILIST_STATUS_CHANGED_CHANNEL } from "./anilist-channels";
+import { lookupAniListViewer } from "./anilist-user";
 
 const PROD_PROTOCOL = "openanime";
 const DEV_PROTOCOL = "openanime-dev";
@@ -22,6 +23,31 @@ export const ANILIST_PIN_REDIRECT_URI = "https://anilist.co/api/v2/oauth/pin";
 
 const CLIENT_ID = app.isPackaged ? PROD_CLIENT_ID : DEV_CLIENT_ID;
 const ANILIST_ACCESS_TOKEN_STORE_KEY = "anilist.accessToken";
+/** The account's name, kept so MUX can show it while AniList can't be reached. */
+const ANILIST_VIEWER_NAME_STORE_KEY = "anilist.viewerName";
+/** How long a successful token check counts, so every page doesn't ask AniList again. */
+const STATUS_CHECK_TTL_MS = 10 * 60 * 1000;
+/** When each profile's token last checked out (keyed by the profile's token key). */
+const tokenVerifiedAt = new Map<string, number>();
+/** Checks in progress, so pages opening together share one request. */
+const statusChecks = new Map<string, Promise<AniListIntegrationStatus>>();
+
+function storedViewerName(): string | null {
+  const value = appStore.get(profileKey(ANILIST_VIEWER_NAME_STORE_KEY));
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function rememberViewer(name: string): void {
+  appStore.set(profileKey(ANILIST_VIEWER_NAME_STORE_KEY), name);
+  tokenVerifiedAt.set(profileKey(ANILIST_ACCESS_TOKEN_STORE_KEY), Date.now());
+}
+
+/** Tells every window to read the AniList status again. */
+function announceStatusChange(): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send(ANILIST_STATUS_CHANGED_CHANNEL);
+  }
+}
 
 export function parseAccessTokenFromUrl(url: string): string | null {
   try {
@@ -75,7 +101,10 @@ export function saveAniListAccessToken(token: string): void {
 
 export function clearAniListAccessToken(): void {
   appStore.delete(profileKey(ANILIST_ACCESS_TOKEN_STORE_KEY));
+  appStore.delete(profileKey(ANILIST_VIEWER_NAME_STORE_KEY));
+  tokenVerifiedAt.delete(profileKey(ANILIST_ACCESS_TOKEN_STORE_KEY));
   clearAniListViewerIdCache();
+  announceStatusChange();
 }
 
 function buildAuthorizeUrl(): string {
@@ -155,6 +184,11 @@ export async function connectAniListAccount(): Promise<AniListAuthActionResult> 
   try {
     const token = await beginAniListOAuth();
     saveAniListAccessToken(token);
+    // Best effort: show the account name right away. If AniList is slow, the
+    // next status check fills it in.
+    const viewer = await lookupAniListViewer(token);
+    if (viewer.kind === "ok") rememberViewer(viewer.name);
+    announceStatusChange();
     return { ok: true };
   } catch (e) {
     const message = e instanceof Error ? e.message : "AniList sign-in failed.";
@@ -169,23 +203,51 @@ export async function submitAniListManualToken(
   if (!token) {
     return { ok: false, error: "Paste an access token from the AniList pin page." };
   }
-  const username = await fetchAniListViewerName(token);
-  if (!username) {
-    return { ok: false, error: "That token is invalid or expired." };
+  const viewer = await lookupAniListViewer(token);
+  if (viewer.kind !== "ok") {
+    return {
+      ok: false,
+      error:
+        viewer.kind === "invalid-token"
+          ? "That token is invalid or expired."
+          : "Couldn't reach AniList to check the token. Check your connection and try again.",
+    };
   }
   saveAniListAccessToken(token);
+  rememberViewer(viewer.name);
+  announceStatusChange();
   return { ok: true };
 }
 
-export async function getAniListIntegrationStatus(): Promise<AniListIntegrationStatus> {
+export function getAniListIntegrationStatus(): Promise<AniListIntegrationStatus> {
+  const key = profileKey(ANILIST_ACCESS_TOKEN_STORE_KEY);
+  const running = statusChecks.get(key);
+  if (running !== undefined) return running;
+  const check = checkAniListStatus().finally(() => statusChecks.delete(key));
+  statusChecks.set(key, check);
+  return check;
+}
+
+async function checkAniListStatus(): Promise<AniListIntegrationStatus> {
   const token = getStoredAniListAccessToken();
   if (!token) {
     return { connected: false };
   }
-  const username = await fetchAniListViewerName(token);
-  if (!username) {
+  const knownName = storedViewerName();
+  const verifiedAt = tokenVerifiedAt.get(profileKey(ANILIST_ACCESS_TOKEN_STORE_KEY)) ?? 0;
+  if (knownName && Date.now() - verifiedAt < STATUS_CHECK_TTL_MS) {
+    return { connected: true, username: knownName };
+  }
+  const viewer = await lookupAniListViewer(token);
+  if (viewer.kind === "ok") {
+    rememberViewer(viewer.name);
+    return { connected: true, username: viewer.name };
+  }
+  if (viewer.kind === "invalid-token") {
+    // AniList itself rejected the token (revoked or expired): only now sign out.
     clearAniListAccessToken();
     return { connected: false };
   }
-  return { connected: true, username };
+  // Offline, AniList down or rate limited: the account is still connected.
+  return { connected: true, username: knownName ?? "AniList" };
 }

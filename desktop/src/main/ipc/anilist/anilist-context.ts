@@ -28,6 +28,7 @@ import {
   ANILIST_SAVE_LIST_ENTRY_CHANNEL,
   ANILIST_SEARCH_CHANNEL,
   ANILIST_SHOW_DETAILS_CHANNEL,
+  ANILIST_STATUS_CHANGED_CHANNEL,
   ANILIST_SUBMIT_MANUAL_TOKEN_CHANNEL,
   ANILIST_SYNC_WATCH_PROGRESS_CHANNEL,
   ANILIST_TOGGLE_FAVOURITE_CHANNEL,
@@ -58,6 +59,13 @@ export function exposeAniListContext() {
     disconnect: () => ipcRenderer.invoke(ANILIST_DISCONNECT_CHANNEL) as Promise<void>,
     getStatus: () =>
       ipcRenderer.invoke(ANILIST_GET_STATUS_CHANNEL) as Promise<AniListIntegrationStatus>,
+    onStatusChange: (listener: () => void) => {
+      const handler = () => listener();
+      ipcRenderer.on(ANILIST_STATUS_CHANGED_CHANNEL, handler);
+      return () => {
+        ipcRenderer.removeListener(ANILIST_STATUS_CHANGED_CHANNEL, handler);
+      };
+    },
     openPinAuthPage: () => ipcRenderer.invoke(ANILIST_OPEN_PIN_AUTH_CHANNEL) as Promise<void>,
     submitManualToken: (token: string) =>
       ipcRenderer.invoke(ANILIST_SUBMIT_MANUAL_TOKEN_CHANNEL, token) as Promise<

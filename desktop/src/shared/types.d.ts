@@ -494,6 +494,8 @@ export interface AniListContext {
   connect: () => Promise<{ ok: true } | { ok: false; error: string }>;
   disconnect: () => Promise<void>;
   getStatus: () => Promise<AniListIntegrationStatus>;
+  /** Runs when the account connects, disconnects or AniList rejects the token. Returns unsubscribe. */
+  onStatusChange: (listener: () => void) => () => void;
   openPinAuthPage: () => Promise<void>;
   submitManualToken: (token: string) => Promise<{ ok: true } | { ok: false; error: string }>;
 

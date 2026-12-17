@@ -8,6 +8,8 @@ export const ANILIST_AIRING_SCHEDULE_CHANNEL = "anilist:airing-schedule";
 export const ANILIST_CONNECT_CHANNEL = "anilist:connect";
 export const ANILIST_DISCONNECT_CHANNEL = "anilist:disconnect";
 export const ANILIST_GET_STATUS_CHANNEL = "anilist:status";
+/** Main to renderer: the account connected, disconnected or had its token rejected. */
+export const ANILIST_STATUS_CHANGED_CHANNEL = "anilist:status-changed";
 export const ANILIST_OPEN_PIN_AUTH_CHANNEL = "anilist:open-pin-auth";
 export const ANILIST_SUBMIT_MANUAL_TOKEN_CHANNEL = "anilist:submit-manual-token";
 

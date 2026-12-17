@@ -2,6 +2,38 @@ export const ANILIST_GRAPHQL_API = "https://graphql.anilist.co";
 
 interface AniListGraphQlError {
   message?: string;
+  status?: number;
+}
+
+/** A failed AniList request, with the HTTP (or GraphQL) status when there was one. */
+export class AniListApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null,
+    /** AniList's own explanation from the response body, e.g. "Invalid token". */
+    readonly detail: string | null = null
+  ) {
+    super(message);
+    this.name = "AniListApiError";
+  }
+
+  /** AniList rejected the access token (revoked or expired): only signing in again fixes it. */
+  get isAuthError(): boolean {
+    if (this.status === 401) return true;
+    return /invalid token|unauthori[sz]ed|unauthenticated/i.test(
+      `${this.message} ${this.detail ?? ""}`
+    );
+  }
+}
+
+/** The first GraphQL error message in a failed response, if the body has one. */
+async function readErrorDetail(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.json()) as AniListGraphQlEnvelope<unknown>;
+    return body.errors?.[0]?.message ?? null;
+  } catch {
+    return null;
+  }
 }
 
 interface AniListGraphQlEnvelope<T> {
@@ -61,12 +93,17 @@ export async function postAniListGraphql<T>(
         await sleep(retryDelayMs(attempt, res));
         continue;
       }
-      throw new Error(`AniList API error: ${res.status} ${res.statusText}`);
+      throw new AniListApiError(
+        `AniList API error: ${res.status} ${res.statusText}`,
+        res.status,
+        await readErrorDetail(res)
+      );
     }
 
     const json = (await res.json()) as AniListGraphQlEnvelope<T>;
     if (Array.isArray(json.errors) && json.errors.length > 0) {
-      throw new Error(json.errors[0]?.message ?? "AniList query failed");
+      const first = json.errors[0];
+      throw new AniListApiError(first?.message ?? "AniList query failed", first?.status ?? null);
     }
 
     if (json.data === undefined) {
