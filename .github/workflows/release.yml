@@ -81,6 +81,12 @@ jobs:
         run: npm run download-ffmpeg
         working-directory: desktop
 
+      # The Line Field export tool (Rust, wgpu) for each target arch; Forge
+      # bundles it next to ffmpeg. GitHub's runners come with rustup.
+      - name: Build Line Field export tool
+        run: npm run build-linefield-export
+        working-directory: desktop
+
       # macOS: sign with MUX's own certificate instead of ad hoc. A fixed identity
       # lets macOS keep the Keychain "Always Allow" answer across updates. The cert
       # is self-signed, so it's trusted for code signing on this runner only.

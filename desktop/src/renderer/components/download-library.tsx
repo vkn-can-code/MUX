@@ -3,6 +3,7 @@ import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { FallbackImage } from "@/renderer/components/fallback-image";
+import { UpscaleExportButton } from "@/renderer/components/upscale-export-button";
 import { readOfflineProgress, resumeTarget } from "@/renderer/lib/offline-progress";
 import { watchedRatio } from "@/renderer/lib/player-preferences";
 import { cn } from "@/renderer/lib/utils";
@@ -103,6 +104,7 @@ function EpisodeRow({
           <Play className="h-3 w-3 fill-current" />
           Play
         </button>
+        <UpscaleExportButton downloadId={item.id} />
         <button
           type="button"
           onClick={onReveal}

@@ -544,5 +544,6 @@ declare global {
     notifications: NotificationsContext;
     profiles: import("./profile-types").ProfilesContext;
     mal: import("./mal-types").MalContext;
+    upscaleExport: import("./upscale-types").UpscaleExportContext;
   }
 }

@@ -24,6 +24,8 @@ import * as STREAM_PROVIDER_CHANNELS from "./stream-provider/stream-provider-cha
 import { addStreamProviderListeners } from "./stream-provider/stream-provider-listeners";
 import * as THEME_CHANNELS from "./theme/theme-channels";
 import { addThemeEventListeners } from "./theme/theme-listeners";
+import * as UPSCALE_CHANNELS from "./upscale/upscale-channels";
+import { addUpscaleListeners } from "./upscale/upscale-listeners";
 import * as WINDOW_CHANNELS from "./window/window-channels";
 import { addWindowEventListeners } from "./window/window-listeners";
 
@@ -41,6 +43,7 @@ export function registerListeners() {
   addNotificationsListeners();
   addProfilesListeners();
   addMalListeners();
+  addUpscaleListeners();
 }
 
 export function unregisterListeners() {
@@ -58,6 +61,7 @@ export function unregisterListeners() {
     ...Object.values(NOTIFICATIONS_CHANNELS),
     ...Object.values(PROFILES_CHANNELS),
     ...Object.values(MAL_CHANNELS),
+    ...Object.values(UPSCALE_CHANNELS),
   ];
 
   allListeners.forEach((channel: string) => {

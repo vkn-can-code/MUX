@@ -10,6 +10,14 @@ import {
 import { WatchVideoPlayerShell } from "@/renderer/components/player/watch-video-player-shell";
 import { Button } from "@/renderer/components/ui/button";
 import { useGoBack } from "@/renderer/hooks/use-go-back";
+import { usePlaybackHealth } from "@/renderer/hooks/use-playback-health";
+import {
+  type FailureReport,
+  type PlaybackDelivery,
+  describePlaybackFailure,
+  describeStreamLookupError,
+} from "@/renderer/lib/playback-recovery";
+import { PlayerEngineBridge } from "@/renderer/lib/player-engine-bridge";
 import { usePlayerPreferences, watchedRatio } from "@/renderer/lib/player-preferences";
 import type { PartyEpisode } from "@/renderer/lib/watch-party";
 import type { DownloadItem } from "@/shared/download-types";
@@ -25,21 +33,29 @@ import { isHlsPlaylistUrl } from "@/shared/utils/hls-url";
 
 import { type RichShowDetails, useShowDetails } from "../hooks/use-show-details";
 
-/** How many automatic reconnects after a playback error before showing the manual overlay. */
-const MAX_AUTO_RECONNECT = 5;
+/** When each playback event was last logged, so a flapping stream can't flood the log. */
+const lastPlaybackLogAt = new Map<string, number>();
 
-const IS_DEV = process.env.NODE_ENV !== "production";
-const ENABLE_HLS_SERVER_TRANSCODE = true;
-
-function logPlaybackFailure(event: string, meta?: Record<string, unknown>): void {
-  if (!IS_DEV) return;
+/**
+ * Playback problems and what MUX did about them go to the app log in every
+ * build (Settings > Open logs), so a report can say what really happened.
+ */
+function logPlaybackEvent(event: string, meta?: Record<string, unknown>): void {
+  const key = `${event}:${String(meta?.code ?? "")}`;
+  const now = Date.now();
+  if (now - (lastPlaybackLogAt.get(key) ?? 0) < 2_000) return;
+  lastPlaybackLogAt.set(key, now);
   const suffix = meta ? ` ${JSON.stringify(meta)}` : "";
-  console.error(`[watch-playback] ${event}${suffix}`);
+  console.warn(`[watch-playback] ${event}${suffix}`);
 }
 
-function shouldUseServerTranscode(streamUrl: string): boolean {
-  if (!ENABLE_HLS_SERVER_TRANSCODE) return false;
-  return isHlsPlaylistUrl(streamUrl);
+/** 282 -> "4:42"; 4000 -> "1:06:40". */
+function formatClock(totalSec: number): string {
+  const total = Math.max(0, Math.floor(totalSec));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
 function subtitleLangCode(label: string): string {
@@ -185,8 +201,18 @@ export function WatchPage() {
   const resumeAfterLoadRef = useRef<number | null>(null);
   /** Last known position when playback failed (for manual retry after overlay). */
   const lastPlaybackTimeRef = useRef<number | null>(null);
-  const autoReconnectAttemptRef = useRef(0);
-  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Reaches into the player for in-place recovery (hls.js engine, fatal errors). */
+  const [engineBridge] = useState(() => new PlayerEngineBridge());
+  /** How the current stream plays; "compatible" goes through ffmpeg. */
+  const [delivery, setDelivery] = useState<PlaybackDelivery>("direct");
+  const deliveryRef = useRef(delivery);
+  deliveryRef.current = delivery;
+  /** Episodes (source:episode:mode) that only play through ffmpeg, learned from a failure. */
+  const compatibleKeysRef = useRef(new Set<string>());
+  /** The failure shown once MUX has run out of things to try. */
+  const [playbackFailure, setPlaybackFailure] = useState<FailureReport | null>(null);
+  /** Why the stream is loading again, for the loading screen. */
+  const [recoveryNote, setRecoveryNote] = useState<string | null>(null);
   /** Stream revision when load succeeded; in-memory entry is enriched after show details load. */
   const deferredHistoryUpsertRef = useRef<{ revision: number; ep: string } | null>(null);
   const activeLoadTokenRef = useRef(0);
@@ -232,13 +258,6 @@ export function WatchPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  const clearReconnectTimeout = useCallback(() => {
-    if (reconnectTimeoutRef.current != null) {
-      clearTimeout(reconnectTimeoutRef.current);
-      reconnectTimeoutRef.current = null;
-    }
   }, []);
 
   const syncAniListProgress = useCallback(
@@ -327,7 +346,7 @@ export function WatchPage() {
   }, []);
 
   const handleVideoPlaying = useCallback(() => {
-    autoReconnectAttemptRef.current = 0;
+    setRecoveryNote(null);
   }, []);
 
   const handleVideoPause = useCallback(() => {
@@ -369,7 +388,6 @@ export function WatchPage() {
       setPlayUrl("");
       setVideoDurationSec(null);
       lastHistoryEntryRef.current = null;
-      clearReconnectTimeout();
       if (opts?.resumeFrom != null && opts.resumeFrom > 0) {
         resumeAfterLoadRef.current = opts.resumeFrom;
       } else {
@@ -379,6 +397,9 @@ export function WatchPage() {
       setTranscodeProgress(null);
       setError(null);
       setPlaybackError(null);
+      setPlaybackFailure(null);
+      // A recovery sets its own note right after calling this.
+      setRecoveryNote(null);
       setSubtitleTracks([]);
       setStreamQualities([]);
       setSelectedQuality(null);
@@ -434,7 +455,12 @@ export function WatchPage() {
         setStreamQualities(qualityOptions);
         setSelectedQuality(variant);
         activeStreamRef.current = { url, referer };
-        const shouldTranscode = shouldUseServerTranscode(url);
+        // HLS plays directly: fast start, instant seeking. Compatible playback
+        // (ffmpeg) is only for episodes that already failed that way.
+        const isHls = isHlsPlaylistUrl(url);
+        const shouldTranscode =
+          isHls && compatibleKeysRef.current.has(`${attemptedProvider}:${ep}:${mode}`);
+        setDelivery(shouldTranscode ? "compatible" : isHls ? "direct" : "file");
         if (shouldTranscode) {
           activeTranscodeUrlRef.current = url;
           activeTranscodeVariantRef.current = variant;
@@ -515,8 +541,72 @@ export function WatchPage() {
         }
       }
     },
-    [episode, clearReconnectTimeout, streamProviderOverride, getSourceEpisode]
+    [episode, streamProviderOverride, getSourceEpisode]
   );
+
+  const sourceLabel = activeSource ? STREAM_PROVIDER_LABELS[activeSource] : null;
+  /** Text for "Copy details": enough to understand a report, without any stream links. */
+  const describeSituation = (problem: string): string => {
+    const video = videoRef.current;
+    const at = video && Number.isFinite(video.currentTime) ? formatClock(video.currentTime) : "-";
+    const length = video && Number.isFinite(video.duration) ? formatClock(video.duration) : "-";
+    return [
+      `Show: ${displayNameRef.current || "-"}`,
+      `Episode: ${currentEpisode} (${playbackMode})`,
+      `Source: ${sourceLabel ?? "-"}`,
+      `Playback: ${deliveryRef.current}`,
+      `Problem: ${problem}`,
+      `Position: ${at} of ${length}`,
+      `Online: ${navigator.onLine ? "yes" : "no"}`,
+      `Time: ${new Date().toISOString()}`,
+      `App: ${navigator.userAgent}`,
+    ].join("\n");
+  };
+
+  // Recovers from what it can by itself (lost connection, expired links, a
+  // stalled or damaged stream, formats Chromium rejects) before showing an error.
+  const episodeKey = `${activeSource ?? ""}:${currentEpisode}:${playbackMode}`;
+  const { health, reset: resetRecovery } = usePlaybackHealth({
+    videoRef,
+    bridge: engineBridge,
+    streamRevision,
+    active: Boolean(playUrl),
+    delivery,
+    episodeKey,
+    onReload: ({ freshLink, resumeAt, failure }) => {
+      if (resumeAt != null) lastPlaybackTimeRef.current = resumeAt;
+      const resumeFrom = resumeAt ?? lastPlaybackTimeRef.current;
+      if (!freshLink) {
+        // Same link: a new player at the same spot.
+        resumeAfterLoadRef.current = resumeFrom;
+        setStreamRevision((r) => r + 1);
+        return;
+      }
+      void loadStream(String(currentEpisode), resumeFrom != null ? { resumeFrom } : undefined);
+      setRecoveryNote(
+        failure.kind === "expired" ? "Getting a fresh stream link…" : "Reconnecting to the stream…"
+      );
+    },
+    onCompatible: ({ resumeAt }) => {
+      if (resumeAt != null) lastPlaybackTimeRef.current = resumeAt;
+      const resumeFrom = resumeAt ?? lastPlaybackTimeRef.current;
+      compatibleKeysRef.current.add(episodeKey);
+      void loadStream(String(currentEpisode), resumeFrom != null ? { resumeFrom } : undefined);
+      setRecoveryNote("Switching to compatible playback…");
+    },
+    onGiveUp: (failure) => {
+      const video = videoRef.current;
+      if (video && video.currentTime > 0) lastPlaybackTimeRef.current = video.currentTime;
+      const http = failure.httpStatus ? `, HTTP ${failure.httpStatus}` : "";
+      const description = describePlaybackFailure(failure, sourceLabel);
+      setPlaybackFailure({
+        ...description,
+        diagnostics: describeSituation(`${failure.kind} (${failure.code}${http})`),
+      });
+      setPlaybackError(description.title);
+    },
+    onLog: logPlaybackEvent,
+  });
 
   useEffect(() => {
     if (!episode?.id) {
@@ -639,7 +729,6 @@ export function WatchPage() {
 
   useEffect(() => {
     return () => {
-      clearReconnectTimeout();
       activeLoadTokenRef.current += 1;
       const transcodeUrl = activeTranscodeUrlRef.current;
       const transcodeVariant = activeTranscodeVariantRef.current;
@@ -649,7 +738,7 @@ export function WatchPage() {
         void window.streamProvider.cancelTranscodedStream(transcodeUrl, transcodeVariant);
       }
     };
-  }, [clearReconnectTimeout]);
+  }, []);
 
   const onEpisodeSelect = useCallback(
     (ep: string, mode?: Episode["mode"]) => {
@@ -866,14 +955,14 @@ export function WatchPage() {
           }
           sourceOverrideRef.current = { provider, id: match.id, providerId: match.providerId };
         }
-        autoReconnectAttemptRef.current = 0;
-        clearReconnectTimeout();
+        resetRecovery();
+        setRecoveryNote(null);
         await loadStream(String(currentEpisode), resumeFrom ? { resumeFrom } : undefined);
       } finally {
         setSourceSwitching(false);
       }
     },
-    [episode, sourceSwitching, showDetails, clearReconnectTimeout, loadStream, currentEpisode]
+    [episode, sourceSwitching, showDetails, resetRecovery, loadStream, currentEpisode]
   );
 
   const tryNextSource = useCallback(() => {
@@ -907,13 +996,15 @@ export function WatchPage() {
         setSelectedQuality(qualityId);
         setLoadingEpisode(true);
         setPlaybackError(null);
+        setPlaybackFailure(null);
         setError(null);
         setPlayUrl("");
 
         try {
           const { url, referer } = stream;
           const base = await window.streamProvider.getStreamProxyBaseUrl();
-          const shouldTranscode = shouldUseServerTranscode(url);
+          // Same delivery as before: an episode that needed ffmpeg still does.
+          const shouldTranscode = deliveryRef.current === "compatible";
           if (shouldTranscode) {
             activeTranscodeUrlRef.current = url;
             activeTranscodeVariantRef.current = qualityId;
@@ -954,17 +1045,18 @@ export function WatchPage() {
 
   const retryStream = useCallback(() => {
     if (!Number.isFinite(currentEpisode)) return;
-    clearReconnectTimeout();
-    autoReconnectAttemptRef.current = 0;
+    resetRecovery();
     const el = videoRef.current;
     const fromVideo =
       el && !Number.isNaN(el.currentTime) && el.currentTime > 0 ? el.currentTime : null;
     const resumeFrom = fromVideo ?? lastPlaybackTimeRef.current ?? undefined;
     setPlayUrl("");
     setPlaybackError(null);
+    setPlaybackFailure(null);
+    setRecoveryNote(null);
     setError(null);
     void loadStream(currentEpisode.toString(), resumeFrom != null ? { resumeFrom } : undefined);
-  }, [clearReconnectTimeout, currentEpisode, loadStream]);
+  }, [resetRecovery, currentEpisode, loadStream]);
 
   /** Episode loads already retried once on the same source (source:episode:mode). */
   const silentRetriesRef = useRef(new Set<string>());
@@ -1009,49 +1101,6 @@ export function WatchPage() {
     playbackMode,
   ]);
 
-  const handleVideoError = useCallback(() => {
-    const el = videoRef.current;
-    const mediaError = el?.error;
-    logPlaybackFailure("video-element-error", {
-      currentTime: el?.currentTime ?? null,
-      readyState: el?.readyState ?? null,
-      networkState: el?.networkState ?? null,
-      mediaErrorCode: mediaError?.code ?? null,
-      mediaErrorMessage: mediaError?.message ?? null,
-    });
-    const t = el && !Number.isNaN(el.currentTime) && el.currentTime > 0 ? el.currentTime : 0;
-    lastPlaybackTimeRef.current = t > 0 ? t : lastPlaybackTimeRef.current;
-
-    const ep = currentEpisode;
-
-    autoReconnectAttemptRef.current += 1;
-    const n = autoReconnectAttemptRef.current;
-
-    if (n <= MAX_AUTO_RECONNECT) {
-      const delayMs = n === 1 ? 0 : Math.min(1000 * 2 ** (n - 2), 8000);
-      clearReconnectTimeout();
-      setPlayUrl("");
-      setPlaybackError(null);
-      const run = () => {
-        void loadStream(ep.toString(), t > 0 ? { resumeFrom: t } : undefined);
-      };
-      if (delayMs === 0) {
-        run();
-      } else {
-        reconnectTimeoutRef.current = setTimeout(() => {
-          reconnectTimeoutRef.current = null;
-          run();
-        }, delayMs);
-      }
-      return;
-    }
-
-    autoReconnectAttemptRef.current = 0;
-    setPlaybackError(
-      "Stream interrupted (e.g. network lost or server error). Reconnect automatically failed; try again or check your connection."
-    );
-  }, [clearReconnectTimeout, currentEpisode, loadStream]);
-
   useEffect(() => {
     return () => {
       void syncHistoryProgress({ sync: true });
@@ -1080,48 +1129,13 @@ export function WatchPage() {
     };
   }, [syncHistoryProgress]);
 
-  if (!episode) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 min-h-0">
-        <p className="text-muted-foreground">
-          No episode selected. Go back and pick an episode to play.
-        </p>
-        <Button type="button" variant="outline" onClick={goBack}>
-          Go back
-        </Button>
-      </div>
-    );
-  }
-
-  if (disabledHistoryProvider) {
-    return (
-      <>
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 min-h-0">
-          <p className="text-muted-foreground">This watch history entry can&apos;t be resumed.</p>
-          <Button type="button" variant="outline" onClick={goBack}>
-            Go back
-          </Button>
-        </div>
-        <DisabledStreamProviderDialog
-          provider={disabledHistoryProvider}
-          open
-          onOpenChange={(open) => {
-            if (!open) {
-              goBack();
-            }
-          }}
-        />
-      </>
-    );
-  }
-
   const displayName =
     showDetails?.title.english ??
     showDetails?.title.romaji ??
     showDetails?.title.native ??
-    episode.title.english ??
-    episode.title.romanji ??
-    episode.title.native ??
+    episode?.title.english ??
+    episode?.title.romanji ??
+    episode?.title.native ??
     "Unknown";
   displayNameRef.current = displayName;
 
@@ -1195,6 +1209,63 @@ export function WatchPage() {
     playbackMode,
   ]);
 
+  /** The next quality down from the current one, for "Lower quality" on a slow source. */
+  const lowerQualityId = useMemo(() => {
+    if (streamQualities.length < 2) return null;
+    const current = streamQualities.find((q) => q.id === selectedQuality) ?? streamQualities[0];
+    if (current?.height) {
+      const currentHeight = current.height;
+      const lower = streamQualities
+        .filter((q) => q.height != null && q.height < currentHeight)
+        .sort((a, b) => (b.height ?? 0) - (a.height ?? 0))[0];
+      return lower?.id ?? null;
+    }
+    const index = streamQualities.findIndex((q) => q.id === current?.id);
+    return streamQualities[index + 1]?.id ?? null;
+  }, [streamQualities, selectedQuality]);
+
+  const streamErrorInfo: FailureReport | null = error
+    ? {
+        ...describeStreamLookupError(error, sourceLabel, navigator.onLine),
+        diagnostics: describeSituation(`stream lookup failed: ${error}`),
+      }
+    : null;
+
+  if (!episode) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 min-h-0">
+        <p className="text-muted-foreground">
+          No episode selected. Go back and pick an episode to play.
+        </p>
+        <Button type="button" variant="outline" onClick={goBack}>
+          Go back
+        </Button>
+      </div>
+    );
+  }
+
+  if (disabledHistoryProvider) {
+    return (
+      <>
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 min-h-0">
+          <p className="text-muted-foreground">This watch history entry can&apos;t be resumed.</p>
+          <Button type="button" variant="outline" onClick={goBack}>
+            Go back
+          </Button>
+        </div>
+        <DisabledStreamProviderDialog
+          provider={disabledHistoryProvider}
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              goBack();
+            }
+          }}
+        />
+      </>
+    );
+  }
+
   // Watch party: same key on every copy for this show, episode and sub/dub.
   const partyEpisode: PartyEpisode | null = episode
     ? {
@@ -1258,11 +1329,16 @@ export function WatchPage() {
           nextSourceLabel={nextSource ? STREAM_PROVIDER_LABELS[nextSource] : null}
           onTryNextSource={tryNextSource}
           onRetryStream={retryStream}
+          health={health}
+          playbackFailure={playbackFailure}
+          streamErrorInfo={streamErrorInfo}
+          recoveryNote={recoveryNote}
+          onLowerQuality={lowerQualityId ? () => onQualitySelect(lowerQualityId) : null}
+          engineBridge={engineBridge}
           onLoadedMetadata={handleVideoLoadedMetadata}
           onPause={handleVideoPause}
           onEnded={handleVideoEnded}
           onPlaying={handleVideoPlaying}
-          onError={handleVideoError}
         />
       </div>
       <WatchEpisodeSidebar

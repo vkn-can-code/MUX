@@ -10,6 +10,7 @@ import { exposeRecentlyWatchedContext } from "./recently-watched/recently-watche
 import { exposeSkipTimesContext } from "./skip-times/skip-times-context";
 import { exposeStreamProviderContext } from "./stream-provider/stream-provider-context";
 import { exposeThemeContext } from "./theme/theme-context";
+import { exposeUpscaleContext } from "./upscale/upscale-context";
 import { exposeWindowControls } from "./window/window-context";
 
 export default function exposeContexts() {
@@ -26,4 +27,5 @@ export default function exposeContexts() {
   exposeNotificationsContext();
   exposeProfilesContext();
   exposeMalContext();
+  exposeUpscaleContext();
 }

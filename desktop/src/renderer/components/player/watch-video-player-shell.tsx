@@ -1,6 +1,8 @@
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
+  ClipboardCopy,
   Download,
   FastForward,
   Loader2,
@@ -9,12 +11,15 @@ import {
   RefreshCw,
   Settings2,
   SkipForward,
+  WifiOff,
 } from "lucide-react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
+import type { PlaybackHealth } from "@/renderer/hooks/use-playback-health";
 import { usePlayerHotkeys } from "@/renderer/hooks/use-player-hotkeys";
-import { type Anime4KInfo, isAnime4KSupported } from "@/renderer/lib/anime4k";
 import { isMiniPlayerActive, setMiniPlayer, useMiniPlayer } from "@/renderer/lib/mini-player";
+import type { FailureReport } from "@/renderer/lib/playback-recovery";
+import type { PlayerEngineBridge } from "@/renderer/lib/player-engine-bridge";
 import { usePlayerPreferences } from "@/renderer/lib/player-preferences";
 import {
   SUBTITLE_OFFSET_LIMIT_SEC,
@@ -27,6 +32,7 @@ import {
   SUBTITLE_SIZES,
   useSubtitlePreferences,
 } from "@/renderer/lib/subtitle-preferences";
+import { type UpscalerInfo, isUpscalerSupported } from "@/renderer/lib/upscaler";
 import { cn } from "@/renderer/lib/utils";
 import type { PartyEpisode } from "@/renderer/lib/watch-party";
 import type { SkipTimeSegment } from "@/shared/skip-times-types";
@@ -34,9 +40,9 @@ import type { SkipTimeSegment } from "@/shared/skip-times-types";
 import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
-import { Anime4KLayer } from "./anime4k-layer";
 import { useHotkeyBadge } from "./hotkey-badge";
 import { UpscalerOptions } from "./upscaler-button";
+import { UpscalerLayer } from "./upscaler-layer";
 import { type PlayerSubtitleTrack, VideoJsReactPlayer } from "./videojs-react-player";
 import {
   WatchPartyButton,
@@ -55,6 +61,9 @@ const watchSelectItemClass =
   "rounded-lg py-2 pl-8 pr-2 text-white/95 cursor-pointer focus:bg-white/[0.14] focus:text-white data-[highlighted]:bg-white/[0.14] data-[highlighted]:text-white data-[state=checked]:bg-white/[0.08]";
 
 const SUBTITLES_OFF_VALUE = "__off__";
+
+/** The frame-reuse suggestion shows at most once per app session. */
+let frameReuseSuggested = false;
 
 const AUTO_NEXT_COUNTDOWN_SEC = 5;
 /** How long the "Intro skipped" notice stays up. */
@@ -136,11 +145,23 @@ interface WatchVideoPlayerShellProps {
   onRetryStream: () => void;
   /** This episode for watch party sync (null: party controls hidden). */
   partyEpisode?: PartyEpisode | null;
+  /** Live playback state: reconnecting, offline, or a slow source. */
+  health?: PlaybackHealth;
+  /** Plain-language version of `playbackError`, once MUX ran out of things to try. */
+  playbackFailure?: FailureReport | null;
+  /** Plain-language version of `streamError`. */
+  streamErrorInfo?: FailureReport | null;
+  /** Says why the stream is loading again (shown on the loading screen). */
+  recoveryNote?: string | null;
+  /** Switches to the next lower quality, when there is one. */
+  onLowerQuality?: (() => void) | null;
+  /** Hands the player's media object and hls.js engine to the page's recovery logic. */
+  engineBridge?: PlayerEngineBridge;
   onLoadedMetadata: React.ReactEventHandler<HTMLVideoElement>;
   onPause: React.ReactEventHandler<HTMLVideoElement>;
   onEnded: React.ReactEventHandler<HTMLVideoElement>;
   onPlaying: React.ReactEventHandler<HTMLVideoElement>;
-  onError: React.ReactEventHandler<HTMLVideoElement>;
+  onError?: React.ReactEventHandler<HTMLVideoElement>;
 }
 
 export function WatchVideoPlayerShell({
@@ -177,6 +198,12 @@ export function WatchVideoPlayerShell({
   nextSourceLabel,
   onTryNextSource,
   onRetryStream,
+  health,
+  playbackFailure,
+  streamErrorInfo,
+  recoveryNote,
+  onLowerQuality,
+  engineBridge,
   onLoadedMetadata,
   onPause,
   onEnded,
@@ -218,13 +245,13 @@ export function WatchVideoPlayerShell({
   // A tab can disappear (no subtitles, no WebGPU): fall back to Playback.
   const settingsTabShown: SettingsTab =
     (settingsTab === "subtitles" && !subtitleTracks?.length) ||
-    (settingsTab === "upscaler" && !isAnime4KSupported())
+    (settingsTab === "upscaler" && !isUpscalerSupported())
       ? "playback"
       : settingsTab;
   const [isPartyOpen, setIsPartyOpen] = useState(false);
-  /** Set when the GPU couldn't run sharpening this session. */
-  const [sharpenError, setSharpenError] = useState(false);
-  const [upscaleInfo, setUpscaleInfo] = useState<Anime4KInfo | null>(null);
+  /** Set when the GPU couldn't run the upscaler this session. */
+  const [upscalerError, setUpscalerError] = useState(false);
+  const [upscaleInfo, setUpscaleInfo] = useState<UpscalerInfo | null>(null);
   // Space, F, M, arrows… work without clicking the player first.
   const hotkeyBadge = useHotkeyBadge();
   usePlayerHotkeys(videoRef, Boolean(playUrl), hotkeyBadge.show);
@@ -281,6 +308,14 @@ export function WatchVideoPlayerShell({
   const autoNextEnabled = prefs.autoplayNext;
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
+  /** The upscaler reported heavy GPU use: offer to skip repeated frames. */
+  const [suggestFrameReuse, setSuggestFrameReuse] = useState(false);
+  const onUpscalerBusy = useCallback(() => {
+    const current = prefsRef.current;
+    if (current.frameReuse || current.frameReuseNoAsk || frameReuseSuggested) return;
+    frameReuseSuggested = true;
+    setSuggestFrameReuse(true);
+  }, []);
   /** Shown briefly after an automatic skip, with a way to jump back. */
   const [autoSkipNotice, setAutoSkipNotice] = useState<{
     kind: SkipTimeSegment["kind"];
@@ -593,8 +628,12 @@ export function WatchVideoPlayerShell({
           <div className="flex flex-col items-center gap-2 text-muted-foreground">
             <Loader2 className="h-10 w-10 animate-spin" />
             <span className="text-sm">
-              {transcodeProgress?.active ? transcodeProgress.message : "Loading stream..."}
+              {recoveryNote ??
+                (transcodeProgress?.active ? transcodeProgress.message : "Loading stream...")}
             </span>
+            {recoveryNote && transcodeProgress?.active ? (
+              <span className="text-xs text-white/60">{transcodeProgress.message}</span>
+            ) : null}
             {transcodeProgress?.active ? (
               <div className="w-[min(26rem,80vw)] pt-1">
                 <div className="h-2 w-full overflow-hidden rounded-full bg-white/20">
@@ -617,9 +656,12 @@ export function WatchVideoPlayerShell({
             ) : null}
           </div>
         ) : streamError && !playUrl ? (
-          <div className="flex flex-col items-center gap-3 text-destructive px-4 text-center">
-            <span className="text-sm">{streamError}</span>
-            <div className="flex gap-2">
+          <div className="flex max-w-md flex-col items-center gap-3 px-4 text-center">
+            <p className="text-base font-medium text-white">
+              {streamErrorInfo?.title ?? "Couldn't load this episode"}
+            </p>
+            <p className="text-sm text-white/70">{streamErrorInfo?.detail ?? streamError}</p>
+            <div className="flex flex-wrap justify-center gap-2 pt-1">
               {nextSourceLabel && onTryNextSource ? (
                 <Button
                   type="button"
@@ -634,6 +676,7 @@ export function WatchVideoPlayerShell({
                 <RefreshCw className="h-4 w-4 mr-2" />
                 Retry
               </Button>
+              <CopyDetailsButton text={streamErrorInfo?.diagnostics ?? streamError} />
             </div>
           </div>
         ) : playUrl ? (
@@ -652,21 +695,111 @@ export function WatchVideoPlayerShell({
               onEnded={onEnded}
               onPlaying={onPlaying}
               onError={onError}
+              engineBridge={engineBridge}
             />
-            <Anime4KLayer
+            <UpscalerLayer
               shellRef={shellRef}
               videoRef={videoRef}
-              mode={prefs.anime4k}
+              mode={prefs.upscaler}
               sourceKey={`${streamRevision}:${playUrl}`}
               onUnavailable={() => {
-                setSharpenError(true);
-                updatePrefs({ anime4k: "off" });
+                setUpscalerError(true);
+                updatePrefs({ upscaler: "off" });
               }}
               onInfo={setUpscaleInfo}
+              onBusy={onUpscalerBusy}
             />
             <WatchPartyElsewhere />
             <WatchPartyReactions />
             {hotkeyBadge.badge}
+            {health && health.phase !== "ok" && health.message && !playbackError ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className={cn(
+                  "absolute left-1/2 top-16 z-30 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-black/75 py-1.5 pl-3 pr-1.5 text-sm text-white shadow-lg backdrop-blur-xl",
+                  overlayEnterClass
+                )}
+              >
+                {health.phase === "offline" ? (
+                  <WifiOff className="h-4 w-4 shrink-0 text-white/70" />
+                ) : (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-white/70" />
+                )}
+                <span className="truncate pr-1.5">{health.message}</span>
+                {health.phase === "slow" && onLowerQuality ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={onLowerQuality}
+                    className="h-7 shrink-0 rounded-full px-3 text-white hover:bg-white/15 hover:text-white"
+                  >
+                    Lower quality
+                  </Button>
+                ) : null}
+                {health.phase === "slow" && nextSourceLabel && onTryNextSource ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={sourceSwitching}
+                    onClick={onTryNextSource}
+                    className="h-7 shrink-0 rounded-full px-3 text-white hover:bg-white/15 hover:text-white"
+                  >
+                    Try {nextSourceLabel}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+            {suggestFrameReuse && !playbackError ? (
+              <div
+                role="status"
+                className={cn(
+                  "absolute bottom-20 left-6 z-30 w-80 max-w-[calc(100%-3rem)] rounded-xl border border-white/20 bg-black/75 p-4 text-white shadow-2xl backdrop-blur-2xl",
+                  overlayEnterClass
+                )}
+              >
+                <p className="text-sm font-medium">Your graphics card is working hard</p>
+                <p className="mt-1 text-xs leading-relaxed text-white/70">
+                  Skip repeated frames to upscale only new drawings. Anime repeats most of them for
+                  2 or 3 frames, so the picture stays the same.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      updatePrefs({ frameReuse: true });
+                      setSuggestFrameReuse(false);
+                    }}
+                  >
+                    Turn on
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSuggestFrameReuse(false)}
+                    className="text-white/80 hover:bg-white/10 hover:text-white"
+                  >
+                    Not now
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      updatePrefs({ frameReuseNoAsk: true });
+                      setSuggestFrameReuse(false);
+                    }}
+                    className="text-white/60 hover:bg-white/10 hover:text-white"
+                  >
+                    Don&apos;t ask again
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             {autoSkipNotice && autoNextSecondsLeft == null && !playbackError ? (
               <div
                 key={`notice-${autoSkipNotice.fromSec}`}
@@ -756,34 +889,45 @@ export function WatchVideoPlayerShell({
               </div>
             ) : null}
             {playbackError ? (
-              <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/85 px-4 text-center">
-                <p className="text-sm text-white/90 max-w-md">{playbackError}</p>
-                {nextSourceLabel && onTryNextSource ? (
+              <div
+                role="alert"
+                className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/85 px-4 text-center"
+              >
+                <p className="max-w-md text-base font-medium text-white">
+                  {playbackFailure?.title ?? playbackError}
+                </p>
+                {playbackFailure?.detail ? (
+                  <p className="max-w-md text-sm text-white/70">{playbackFailure.detail}</p>
+                ) : null}
+                <div className="flex flex-wrap justify-center gap-2 pt-1">
+                  {nextSourceLabel && onTryNextSource ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={loadingEpisode || sourceSwitching}
+                      onClick={onTryNextSource}
+                    >
+                      Try {nextSourceLabel}
+                    </Button>
+                  ) : null}
                   <Button
                     type="button"
+                    variant="secondary"
                     size="sm"
-                    disabled={loadingEpisode || sourceSwitching}
-                    onClick={onTryNextSource}
+                    disabled={loadingEpisode}
+                    onClick={onRetryStream}
                   >
-                    Try {nextSourceLabel}
+                    {loadingEpisode ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <>
+                        <RefreshCw className="h-4 w-4 mr-2" />
+                        Reload stream
+                      </>
+                    )}
                   </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={loadingEpisode}
-                  onClick={onRetryStream}
-                >
-                  {loadingEpisode ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <>
-                      <RefreshCw className="h-4 w-4 mr-2" />
-                      Reload stream
-                    </>
-                  )}
-                </Button>
+                  <CopyDetailsButton text={playbackFailure?.diagnostics ?? playbackError} />
+                </div>
               </div>
             ) : null}
           </div>
@@ -925,7 +1069,7 @@ export function WatchVideoPlayerShell({
                 disabled={!playUrl}
                 className={cn(
                   barIconClass,
-                  prefs.anime4k !== "off" && "border-[hsl(var(--volt))]/70 text-[hsl(var(--volt))]"
+                  prefs.upscaler !== "off" && "border-[hsl(var(--volt))]/70 text-[hsl(var(--volt))]"
                 )}
                 title="Player settings"
                 aria-label="Player settings"
@@ -946,7 +1090,7 @@ export function WatchVideoPlayerShell({
                 {SETTINGS_TABS.filter(
                   (tab) => tab.id !== "subtitles" || (subtitleTracks?.length ?? 0) > 0
                 )
-                  .filter((tab) => tab.id !== "upscaler" || isAnime4KSupported())
+                  .filter((tab) => tab.id !== "upscaler" || isUpscalerSupported())
                   .map((tab) => (
                     <button
                       key={tab.id}
@@ -1153,8 +1297,8 @@ export function WatchVideoPlayerShell({
                 ) : (
                   <UpscalerOptions
                     info={upscaleInfo}
-                    error={sharpenError}
-                    onModeChange={() => setSharpenError(false)}
+                    error={upscalerError}
+                    onModeChange={() => setUpscalerError(false)}
                   />
                 )}
               </div>
@@ -1318,5 +1462,32 @@ function SubtitleOptionRow<T extends string>({
         ))}
       </div>
     </div>
+  );
+}
+
+/** Copies a failure's details for a bug report; says "Copied" for a moment. */
+function CopyDetailsButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={() => {
+        void navigator.clipboard
+          .writeText(text)
+          .then(() => setCopied(true))
+          .catch(() => undefined);
+      }}
+      className="text-white/70 hover:bg-white/10 hover:text-white"
+    >
+      {copied ? <Check className="mr-2 h-4 w-4" /> : <ClipboardCopy className="mr-2 h-4 w-4" />}
+      {copied ? "Copied" : "Copy details"}
+    </Button>
   );
 }

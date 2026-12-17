@@ -19,8 +19,19 @@ export interface PlayerPreferences {
    * watched downloads). Below 100 so the ending song doesn't have to play out.
    */
   watchedPercent: number;
-  /** Anime4K upscaler on the GPU (local, no internet): off, sharpen, upscale or max. */
-  anime4k: "off" | "sharpen" | "upscale" | "max";
+  /** Upscaler on the GPU (local, no internet): off or MUX's Line Field. */
+  upscaler: "off" | "linefield";
+  /** Line Field output: the screen's own pixels, or forced 8K/16K. */
+  upscaleOutput: "auto" | "8k" | "16k";
+  /**
+   * Line Field's AI restore before upscaling (Anime4K's Restore network at the
+   * video's own size): best (large model), fast (medium) or off.
+   */
+  lineFieldRestore: "best" | "fast" | "off";
+  /** Skip redrawing repeated frames (anime holds drawings for 2-3 frames). */
+  frameReuse: boolean;
+  /** The player stops suggesting frame reuse. */
+  frameReuseNoAsk: boolean;
 }
 
 const STORAGE_KEY = "oa:playerPreferences";
@@ -34,7 +45,11 @@ const DEFAULTS: PlayerPreferences = {
   autoplayNext: true,
   autoSwitchSource: true,
   watchedPercent: 85,
-  anime4k: "off",
+  upscaler: "off",
+  upscaleOutput: "auto",
+  lineFieldRestore: "best",
+  frameReuse: false,
+  frameReuseNoAsk: false,
 };
 
 /** Choices offered in Settings. */
@@ -52,13 +67,21 @@ export function readPlayerPreferences(): PlayerPreferences {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<PlayerPreferences>;
-      const merged = { ...DEFAULTS, ...parsed };
-      // Names before the upscaler update: light -> sharpen, strong -> upscale.
-      const legacy = merged.anime4k as string;
-      if (legacy === "light") merged.anime4k = "sharpen";
-      else if (legacy === "strong") merged.anime4k = "upscale";
-      else if (!["off", "sharpen", "upscale", "max"].includes(legacy)) merged.anime4k = "off";
+      const parsed = JSON.parse(raw) as Partial<PlayerPreferences> & { anime4k?: unknown };
+      const { anime4k: legacyMode, ...rest } = parsed;
+      const merged = { ...DEFAULTS, ...rest };
+      // Before 1.4 the setting was "anime4k", with Anime4K's own modes as well.
+      // Anyone who had an upscaler on keeps one: Line Field.
+      if (parsed.upscaler === undefined && typeof legacyMode === "string") {
+        merged.upscaler = legacyMode === "off" ? "off" : "linefield";
+      }
+      if (!["off", "linefield"].includes(merged.upscaler)) merged.upscaler = "off";
+      if (!["auto", "8k", "16k"].includes(merged.upscaleOutput)) merged.upscaleOutput = "auto";
+      if (!["best", "fast", "off"].includes(merged.lineFieldRestore)) {
+        merged.lineFieldRestore = "best";
+      }
+      merged.frameReuse = merged.frameReuse === true;
+      merged.frameReuseNoAsk = merged.frameReuseNoAsk === true;
       return merged;
     }
     const legacy = window.localStorage.getItem(LEGACY_AUTONEXT_KEY);

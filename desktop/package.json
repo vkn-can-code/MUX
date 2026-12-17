@@ -10,6 +10,7 @@
   "scripts": {
     "postinstall": "node ./scripts/download-ffmpeg.mjs",
     "download-ffmpeg": "node ./scripts/download-ffmpeg.mjs",
+    "build-linefield-export": "node ./scripts/build-linefield-export.mjs",
     "prestart": "node ./scripts/download-ffmpeg.mjs",
     "start": "electron-forge start",
     "prepackage": "node ./scripts/download-ffmpeg.mjs",

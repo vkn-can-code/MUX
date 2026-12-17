@@ -1,0 +1,16 @@
+[package]
+name = "linefield-export"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+pollster = "1.0.3"
+regex = "1.13.2"
+wgpu = "31.0.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+# Stripping runs rust-objcopy, which crashes on some Macs; it only saves a few MB.
+strip = false

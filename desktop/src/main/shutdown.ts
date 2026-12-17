@@ -4,6 +4,7 @@ import { unregisterListeners } from "@/main/ipc/listeners";
 import { destroyAnidbBrowser } from "@/main/ipc/stream-provider/stream-providers/anidb/anidb-browser-fetch";
 import { destroyHianimeBrowser } from "@/main/ipc/stream-provider/stream-providers/hianime/hianime-browser-fetch";
 import { destroyFlixcloudBrowser } from "@/main/ipc/stream-provider/stream-providers/reanime/flixcloud-browser-upstream";
+import { cancelUpscaleExports } from "@/main/ipc/upscale/upscale-listeners";
 import { stopNewEpisodeAlerts } from "@/main/new-episode-alerts";
 import { stopStreamProxy } from "@/main/stream-proxy";
 import { stopUpdater } from "@/main/updater";
@@ -40,4 +41,5 @@ export function shutdownBackgroundResources(): void {
   stopUpdater();
   unregisterListeners();
   stopStreamProxy();
+  cancelUpscaleExports();
 }

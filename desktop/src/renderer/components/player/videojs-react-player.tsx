@@ -1,9 +1,10 @@
-import { createPlayer } from "@videojs/react";
+import { createPlayer, useMedia } from "@videojs/react";
 import { HlsVideo } from "@videojs/react/media/hls-video";
 import { Video, VideoSkin, videoFeatures } from "@videojs/react/video";
 import "@videojs/react/video/skin.css";
 import React, { memo, useEffect, useMemo, useRef } from "react";
 
+import type { PlayerEngineBridge, PlayerMediaLike } from "@/renderer/lib/player-engine-bridge";
 import { isHlsPlaylistUrl } from "@/shared/utils/hls-url";
 
 import "./videojs-react-player.css";
@@ -23,6 +24,42 @@ const HLS_VIDEO_CONFIG = {
   // hls.js keeps every played segment by default, so memory grew for the whole
   // episode. Keep 60s behind the playhead (quick rewinds stay instant).
   backBufferLength: 60,
+  // Read a minute ahead (two when the connection keeps up) so a slow or bursty
+  // source doesn't stall playback. About 40-80 MB for 1080p.
+  maxBufferLength: 60,
+  maxMaxBufferLength: 120,
+  // Start fetching the first segment while the playlist is still being parsed.
+  startFragPrefetch: true,
+  // Badly cut streams leave small gaps between segments: step over them
+  // instead of stopping (hls.js's default only jumps 0.1s).
+  maxBufferHole: 0.5,
+  nudgeMaxRetry: 6,
+  // Anime sources are often slow to answer. Wait longer and retry more before
+  // a segment counts as failed; MUX's own recovery takes over after that.
+  fragLoadPolicy: {
+    default: {
+      maxTimeToFirstByteMs: 20_000,
+      maxLoadTimeMs: 120_000,
+      timeoutRetry: { maxNumRetry: 4, retryDelayMs: 0, maxRetryDelayMs: 0 },
+      errorRetry: { maxNumRetry: 6, retryDelayMs: 1_000, maxRetryDelayMs: 8_000 },
+    },
+  },
+  playlistLoadPolicy: {
+    default: {
+      maxTimeToFirstByteMs: 15_000,
+      maxLoadTimeMs: 30_000,
+      timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 },
+      errorRetry: { maxNumRetry: 3, retryDelayMs: 1_000, maxRetryDelayMs: 8_000 },
+    },
+  },
+  manifestLoadPolicy: {
+    default: {
+      maxTimeToFirstByteMs: 15_000,
+      maxLoadTimeMs: 30_000,
+      timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 },
+      errorRetry: { maxNumRetry: 2, retryDelayMs: 1_000, maxRetryDelayMs: 8_000 },
+    },
+  },
 } as const;
 const HLS_SOURCE_TYPE = "application/vnd.apple.mpegurl";
 const HLS_PREFER_PLAYBACK = "mse";
@@ -52,6 +89,20 @@ interface VideoJsReactPlayerProps {
   onEnded?: React.ReactEventHandler<HTMLVideoElement>;
   onPlaying?: React.ReactEventHandler<HTMLVideoElement>;
   onError?: React.ReactEventHandler<HTMLVideoElement>;
+  /** Hands the page the player's media object and hls.js engine, for recovery. */
+  engineBridge?: PlayerEngineBridge;
+}
+
+/** Inside the player: passes its media object to the bridge. Renders nothing. */
+function EngineBridgeConnector({ bridge }: { bridge: PlayerEngineBridge }): null {
+  const media = useMedia() as unknown as PlayerMediaLike | null;
+  useEffect(() => {
+    bridge.setMedia(media);
+    return () => {
+      if (bridge.media === media) bridge.setMedia(null);
+    };
+  }, [bridge, media]);
+  return null;
 }
 
 function isHlsSourceUrl(src?: string): boolean {
@@ -167,9 +218,16 @@ interface MediaSurfaceProps {
   className?: string;
   videoRef: React.RefObject<HTMLVideoElement>;
   handlers: StableMediaHandlers;
+  engineBridge?: PlayerEngineBridge;
 }
 
-function MediaSurfaceInner({ src, className, videoRef, handlers }: MediaSurfaceProps) {
+function MediaSurfaceInner({
+  src,
+  className,
+  videoRef,
+  handlers,
+  engineBridge,
+}: MediaSurfaceProps) {
   const isHlsSource = isHlsSourceUrl(src);
   const mediaClassName = useMemo(() => {
     if (!className) return PLAYER_CLASS_NAME;
@@ -178,6 +236,7 @@ function MediaSurfaceInner({ src, className, videoRef, handlers }: MediaSurfaceP
 
   return (
     <Player.Provider>
+      {engineBridge ? <EngineBridgeConnector bridge={engineBridge} /> : null}
       <VideoSkin className="oa-videojs-player h-full w-full !bg-black !rounded-none !border-0">
         {isHlsSource ? (
           <HlsVideo
@@ -211,9 +270,9 @@ function MediaSurfaceInner({ src, className, videoRef, handlers }: MediaSurfaceP
             onError={handlers.onError}
           />
         )}
-        {/* Layer above the video and below the controls (Anime4K output). Prop-less
+        {/* Layer above the video and below the controls (upscaler output). Prop-less
             so it never re-renders this memoized surface. */}
-        <div className="oa-a4k-slot" aria-hidden />
+        <div className="oa-upscale-slot" aria-hidden />
       </VideoSkin>
     </Player.Provider>
   );
@@ -224,7 +283,8 @@ const MediaSurface = memo(MediaSurfaceInner, (prev, next) => {
     prev.src === next.src &&
     prev.className === next.className &&
     prev.videoRef === next.videoRef &&
-    prev.handlers === next.handlers
+    prev.handlers === next.handlers &&
+    prev.engineBridge === next.engineBridge
   );
 });
 
@@ -245,6 +305,7 @@ export function VideoJsReactPlayer({
   onEnded,
   onPlaying,
   onError,
+  engineBridge,
 }: VideoJsReactPlayerProps) {
   const subtitleTracksRef = useRef(subtitleTracks);
   const activeSubtitleLabelRef = useRef(activeSubtitleLabel);
@@ -363,5 +424,13 @@ export function VideoJsReactPlayer({
     };
   }, [videoRef, src, tracksKey]);
 
-  return <MediaSurface src={src} className={className} videoRef={videoRef} handlers={handlers} />;
+  return (
+    <MediaSurface
+      src={src}
+      className={className}
+      videoRef={videoRef}
+      handlers={handlers}
+      engineBridge={engineBridge}
+    />
+  );
 }

@@ -96,3 +96,7 @@ bin/ffmpeg
 bin/ffmpeg.exe
 bin/.ffmpeg-version*
 bin/ffmpeg-*
+
+# Line Field export tool: Cargo build output and the copies in bin/
+native/linefield-export/target/
+bin/linefield-export*

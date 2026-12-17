@@ -9,7 +9,7 @@ import type { ForgeConfig } from "@electron-forge/shared-types";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import { execFile } from "node:child_process";
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { copyFile, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -93,7 +93,14 @@ const config: ForgeConfig = {
      * packaged build. The binary is downloaded into bin/ by scripts/download-ffmpeg.mjs
      * (npm install / package) — it is not committed.
      */
-    extraResource: isWindows ? ["bin/ffmpeg.exe"] : ["bin/ffmpeg"],
+    extraResource: [
+      isWindows ? "bin/ffmpeg.exe" : "bin/ffmpeg",
+      // The Line Field export tool (Rust), built by scripts/build-linefield-export.mjs.
+      // Optional locally (needs Rust): without it, upscaled exports are unavailable.
+      ...[isWindows ? "bin/linefield-export.exe" : "bin/linefield-export"].filter((file) =>
+        existsSync(file)
+      ),
+    ],
   },
   rebuildConfig: {},
   makers: [
@@ -158,6 +165,18 @@ const config: ForgeConfig = {
             throw new Error(`${app} (${outArch}) bundles a ${ffArchs.trim()} ffmpeg.`);
           }
           console.log(`[ffmpeg] ${app} (${outArch}): ${ffArchs.trim()}`);
+          // Same for the Line Field export tool, when it was built.
+          const archExport = path.resolve("bin", `linefield-export-darwin-${outArch}`);
+          const bundledExport = path.join(appPath, "Contents", "Resources", "linefield-export");
+          if (existsSync(archExport)) {
+            await copyFile(archExport, bundledExport);
+            const { stdout: exportArchs } = await execFileAsync("lipo", ["-archs", bundledExport]);
+            if (!exportArchs.trim().split(/\s+/).includes(expected)) {
+              throw new Error(
+                `${app} (${outArch}) bundles a ${exportArchs.trim()} linefield-export.`
+              );
+            }
+          }
           // MUX's own certificate in CI (stable identity: the Keychain remembers
           // "Always Allow" across updates); ad hoc for local builds.
           const identity = process.env.MUX_MAC_SIGN_IDENTITY?.trim();

@@ -49,6 +49,25 @@ import { isHlsPlaylistUrl } from "@/shared/utils/hls-url";
 let server: http.Server | null = null;
 let proxyPort = 0;
 const IS_DEV = process.env.NODE_ENV !== "production";
+
+/** When each kind of proxy warning was last logged. */
+const lastWarnedAt = new Map<string, number>();
+
+/**
+ * Logs in every build, at most once per 10 seconds per `key`: enough to see
+ * what went wrong in a user's log without one bad stream flooding it.
+ */
+function warnSometimes(key: string, message: string, meta: Record<string, unknown>): void {
+  const now = Date.now();
+  if (now - (lastWarnedAt.get(key) ?? 0) < 10_000) return;
+  lastWarnedAt.set(key, now);
+  console.warn(message, meta);
+}
+
+/** The file isn't there (deleted from the cache, or never written). */
+function isMissingFileError(err: unknown): boolean {
+  return (err as NodeJS.ErrnoException | null)?.code === "ENOENT";
+}
 const IS_WINDOWS = process.platform === "win32";
 const FFMPEG_BINARY = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
 let resolvedFfmpegPath = resolveFfmpegPath();
@@ -257,6 +276,15 @@ export function getStreamProxyBaseUrl(): string {
 }
 
 /** Only web URLs may be proxied: never file:, smb: or other local schemes. */
+/** The host of a URL, for logs (stream URLs carry signed tokens). */
+function safeHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "invalid-url";
+  }
+}
+
 function isWebUrl(value: string): boolean {
   try {
     const { protocol } = new URL(value);
@@ -469,11 +497,10 @@ function handleStreamPassthrough(req: IncomingMessage, res: ServerResponse, pars
   fetchUpstream(targetUrl, headers, ac.signal)
     .then(async (fetchRes) => {
       const status = fetchRes.status;
-      if (IS_DEV && status >= 400) {
-        console.warn("[stream-proxy] upstream non-OK", {
+      if (status >= 400) {
+        warnSometimes(`upstream-${String(status)}`, "[stream-proxy] upstream non-OK", {
           status,
-          targetUrl: targetUrl.slice(0, 96),
-          referer: referer ?? null,
+          host: safeHost(targetUrl),
         });
       }
       const resHeaders = copyUpstreamResponseHeaders(fetchRes.headers);
@@ -557,12 +584,10 @@ function handleStreamPassthrough(req: IncomingMessage, res: ServerResponse, pars
     })
     .catch((err: unknown) => {
       if (ac.signal.aborted || isBenignStreamError(err)) return;
-      if (IS_DEV) {
-        console.warn("[stream-proxy] upstream fetch threw", {
-          targetUrl: targetUrl.slice(0, 96),
-          message: err instanceof Error ? err.message : String(err),
-        });
-      }
+      warnSometimes("upstream-threw", "[stream-proxy] upstream fetch threw", {
+        host: safeHost(targetUrl),
+        message: err instanceof Error ? err.message : String(err),
+      });
       if (!res.headersSent) {
         res.writeHead(502);
         res.end(String(err instanceof Error ? err.message : "Proxy error"));
@@ -648,18 +673,27 @@ async function handleSegmentRequest(
   try {
     const segPath = await ensureSegmentReady(session, segIdx, ac.signal);
     if (ac.signal.aborted) return;
-    await serveSegmentFile(req, res, segPath);
+    try {
+      await serveSegmentFile(req, res, segPath);
+    } catch (err: unknown) {
+      // Listed as ready but the file is gone (cache cleared, or replaced by a
+      // restarted job): forget it and make it again, once. Without this the
+      // player retried the same missing file forever.
+      if (!isMissingFileError(err) || res.headersSent) throw err;
+      session.segmentsAvailable.delete(segIdx);
+      const remade = await ensureSegmentReady(session, segIdx, ac.signal);
+      if (ac.signal.aborted) return;
+      await serveSegmentFile(req, res, remade);
+    }
   } catch (err: unknown) {
     if (ac.signal.aborted || isBenignStreamError(err)) return;
     const pastEof = isPastEofError(err);
-    if (IS_DEV) {
-      console.warn("[stream-proxy] segment serve failed", {
-        key: session.key,
-        segIdx,
-        pastEof,
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
+    warnSometimes(`segment-${session.key}`, "[stream-proxy] segment serve failed", {
+      key: session.key,
+      segIdx,
+      pastEof,
+      message: err instanceof Error ? err.message : String(err),
+    });
     if (!res.headersSent) {
       // 410 Gone for past-EOF: hls.js treats 4xx as fatal-for-this-fragment and
       // stops retrying, instead of looping on 502s and pinning the player.
@@ -1373,10 +1407,13 @@ async function ensureSegmentReady(
     if (session.segmentsAvailable.has(segIdx)) return segPath;
 
     const job = session.sequentialJob;
+    // Reaching here means the file isn't on disk. If the running job already
+    // went past it, waiting won't bring it back: restart at this segment.
     const isReachable =
       job !== null &&
       !job.stopped &&
       segIdx >= job.startSegment &&
+      segIdx > job.highestCompletedSegment &&
       segIdx <= job.highestCompletedSegment + 1 + SEGMENT_RESTART_FORWARD_TOLERANCE;
 
     if (!isReachable) {
