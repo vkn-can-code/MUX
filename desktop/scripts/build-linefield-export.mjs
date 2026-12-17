@@ -46,6 +46,12 @@ for (const [i, arch] of archs.entries()) {
     ["build", "--release", "--locked", "--manifest-path", manifest, "--target", triple],
     {
       stdio: "inherit",
+      // Windows: link the C runtime in, so exports don't need the Visual C++
+      // runtime installed (VCRUNTIME140.dll is missing on a clean Windows).
+      env:
+        process.platform === "win32"
+          ? { ...process.env, RUSTFLAGS: "-C target-feature=+crt-static" }
+          : process.env,
     }
   );
   const built = path.join(
